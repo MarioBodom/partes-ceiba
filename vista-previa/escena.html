@@ -1,0 +1,58 @@
+<div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. Código del hotel: <b>mant2026</b></div>
+<main class="escena">
+  <div class="telefono" id="telefono">
+    <div class="pantalla">
+      <div class="barra-sis" id="barra-sis" role="button" tabindex="0" aria-label="Abrir notificaciones">
+        <span id="reloj">--:--</span>
+        <span class="iconos"><span id="campana" class="campana oculto">● <b id="n-notif"></b></span><span class="sig">▂▄▆</span><span class="wifi">WiFi</span><span class="bat">▮</span></span>
+      </div>
+      <iframe id="app" src="movil.html" title="App Partes Ceiba"></iframe>
+      <div class="navbar"><button id="nav-atras" aria-label="Atrás">◁</button><button id="nav-inicio" aria-label="Inicio">○</button><button id="nav-rec" aria-label="Notificaciones">▢</button></div>
+      <div id="heads" class="heads oculto" role="button" tabindex="0"></div>
+      <div id="cortina" class="cortina oculto">
+        <div class="cortina-cab"><span id="cortina-hora"></span><button id="cortina-cerrar" aria-label="Cerrar">✕</button></div>
+        <div id="cortina-lista"></div>
+      </div>
+      <div id="bloqueo" class="bloqueo oculto">
+        <div class="bl-hora" id="bl-hora"></div>
+        <div class="bl-fecha" id="bl-fecha"></div>
+        <div id="bl-lista" class="bl-lista"></div>
+        <button id="bl-abrir" class="bl-abrir">Desbloquear</button>
+      </div>
+      <div id="dlg-android" class="dlg-and oculto"><div class="dlg-and-caja"><h4></h4><p></p><div class="dlg-and-bot"><button data-r="0"></button><button data-r="1"></button></div></div></div>
+    </div>
+  </div>
+
+  <section class="lado">
+    <h1>App de los técnicos</h1>
+    <p>Así ve la app un técnico en su móvil Android. Entra con un nombre y el código <b>mant2026</b>. Desde este panel puedes hacer de Joaquín y del resto de técnicos para ver cómo llegan y desaparecen los avisos.</p>
+
+    <div class="caja-lado">
+      <h2>Crear un trabajo (como Joaquín)</h2>
+      <form id="f-nuevo">
+        <div class="campo"><label for="n-ubic">Ubicación</label><input id="n-ubic" placeholder="Ej.: 412" maxlength="200"></div>
+        <div class="campo"><label for="n-tipo">Tipología</label><select id="n-tipo"></select></div>
+        <div class="campo"><label for="n-desc">Descripción</label><input id="n-desc" placeholder="Ej.: No funciona la luz de la mesilla"></div>
+        <button class="btn btn-primario" type="submit">Crear y avisar</button>
+      </form>
+    </div>
+
+    <div class="caja-lado">
+      <h2>El móvil</h2>
+      <div class="fila-bot">
+        <button class="btn" id="b-bloquear">Bloquear el móvil</button>
+        <button class="btn" id="b-cortina">Ver notificaciones</button>
+      </div>
+      <p class="nota">Con el móvil bloqueado, el aviso aparece en la pantalla de bloqueo. Al pulsarlo se abre el trabajo.</p>
+    </div>
+
+    <div class="caja-lado">
+      <h2>Otro técnico coge un trabajo</h2>
+      <p class="nota">Cuando otro lo acepta, el aviso desaparece de este móvil y el trabajo sale de la lista.</p>
+      <div class="campo"><label for="o-tec">Técnico</label><select id="o-tec"></select></div>
+      <div id="o-lista"></div>
+    </div>
+
+    <button class="btn" id="b-reset">Volver a los datos de ejemplo</button>
+  </section>
+</main>

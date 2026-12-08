@@ -1,0 +1,670 @@
+'use strict';
+/*
+ * Partes de Mantenimiento - Servidor local
+ * ----------------------------------------
+ * - Sirve la web del responsable (/responsable) y la de los técnicos (/app)
+ * - API REST en /api/...
+ * - WebSocket en /ws para avisos en tiempo real (la app Android se conecta aquí)
+ * - Base de datos SQLite en ./datos/partes.db (copia de seguridad diaria en ./datos/copias)
+ *
+ * Solo funciona dentro de la red del hotel. No usa servicios de Internet.
+ */
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
+let DatabaseSync;
+try {
+  ({ DatabaseSync } = require('node:sqlite'));
+} catch {
+  console.error(`\n*** Este servidor necesita Node.js 22.13 o superior (este equipo tiene ${process.version}).`);
+  console.error('*** No actualices el Node del equipo si lo usa otra aplicación: copia la carpeta "node" (node-portable.zip) dentro de esta carpeta.\n');
+  process.exit(1);
+}
+const { WebSocketServer } = require('ws');
+
+const BASE = __dirname;
+const CONFIG_PATH = path.join(BASE, 'config.json');
+const DATOS = path.join(BASE, 'datos');
+const COPIAS = path.join(DATOS, 'copias');
+const PUBLIC = path.join(BASE, 'public');
+
+// ---------------------------------------------------------------- Configuración
+function leerConfig() {
+  // La primera vez se crea config.json a partir de config.ejemplo.json (config.json no se sube a GitHub)
+  if (!fs.existsSync(CONFIG_PATH)) fs.copyFileSync(path.join(BASE, 'config.ejemplo.json'), CONFIG_PATH);
+  const txt = fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^﻿/, '');
+  const c = JSON.parse(txt);
+  c.puerto = Number(process.env.PUERTO || c.puerto || 8085);
+  c.tecnicos = c.tecnicos || [];
+  c.responsables = c.responsables || ['Responsable'];
+  c.tipologias = c.tipologias || ['Varios'];
+  c.turnos = c.turnos || [];
+  c.recordatorioMinutos = Number(c.recordatorioMinutos || 0);
+  c.pinResponsable = String(c.pinResponsable == null ? '' : c.pinResponsable);
+  c.codigoTecnicos = String(c.codigoTecnicos == null ? '' : c.codigoTecnicos).trim();
+  return c;
+}
+const config = leerConfig();
+
+// ---------------------------------------------------------------- Utilidades
+const pad = (n) => String(n).padStart(2, '0');
+function fechaLocal(d = new Date()) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function ahora(d = new Date()) {
+  return `${fechaLocal(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+function turnoDe(d = new Date()) {
+  const turnos = config.turnos
+    .map((t) => {
+      const [h, m] = String(t.desde).split(':').map(Number);
+      return { nombre: t.nombre, min: h * 60 + (m || 0) };
+    })
+    .sort((a, b) => a.min - b.min);
+  if (!turnos.length) return '';
+  const min = d.getHours() * 60 + d.getMinutes();
+  let actual = turnos[turnos.length - 1]; // antes del primero => último turno (noche)
+  for (const t of turnos) if (min >= t.min) actual = t;
+  return actual.nombre;
+}
+function ipsLocales() {
+  const res = [];
+  for (const lista of Object.values(os.networkInterfaces())) {
+    for (const i of lista || []) {
+      if (i.family === 'IPv4' && !i.internal) res.push(i.address);
+    }
+  }
+  return res;
+}
+function log(...a) {
+  console.log(`[${ahora()}]`, ...a);
+}
+
+// ---------------------------------------------------------------- Registro en fichero (datos/servidor.log)
+fs.mkdirSync(COPIAS, { recursive: true });
+const LOG = path.join(DATOS, 'servidor.log');
+try { if (fs.statSync(LOG).size > 5e6) fs.renameSync(LOG, LOG + '.anterior'); } catch { /* no existe */ }
+for (const nivel of ['log', 'error']) {
+  const original = console[nivel].bind(console);
+  console[nivel] = (...a) => {
+    original(...a);
+    try { fs.appendFileSync(LOG, a.map((x) => (typeof x === 'string' ? x : require('util').inspect(x))).join(' ') + '\n'); } catch { /* */ }
+  };
+}
+
+// ---------------------------------------------------------------- Base de datos
+const db = new DatabaseSync(path.join(DATOS, 'partes.db'));
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  CREATE TABLE IF NOT EXISTS trabajos (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    departamento   TEXT NOT NULL DEFAULT 'Mantenimiento',
+    fecha          TEXT NOT NULL,              -- YYYY-MM-DD (día del parte)
+    turno          TEXT,
+    ubicacion      TEXT NOT NULL,
+    descripcion    TEXT NOT NULL,
+    tipologia      TEXT,
+    estado         TEXT NOT NULL DEFAULT 'Pendiente',
+    tecnico        TEXT,                       -- técnico que aceptó el trabajo
+    tecnico2       TEXT,                       -- compañero (opcional)
+    observaciones  TEXT,
+    creado_por     TEXT,
+    creado_en      TEXT NOT NULL,
+    aceptado_en    TEXT,
+    hora_inicio    TEXT,
+    hora_fin       TEXT,
+    actualizado_en TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_trabajos_estado ON trabajos(estado);
+  CREATE INDEX IF NOT EXISTS idx_trabajos_fecha ON trabajos(fecha);
+  CREATE TABLE IF NOT EXISTS sesiones (
+    token     TEXT PRIMARY KEY,
+    rol       TEXT NOT NULL,     -- 'tecnico' | 'responsable'
+    nombre    TEXT NOT NULL,
+    creado_en TEXT NOT NULL
+  );
+`);
+
+const q = {
+  insertar: db.prepare(`INSERT INTO trabajos
+     (departamento, fecha, turno, ubicacion, descripcion, tipologia, estado, creado_por, creado_en, actualizado_en)
+     VALUES (?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, ?)`),
+  porId: db.prepare('SELECT * FROM trabajos WHERE id = ?'),
+  borrar: db.prepare('DELETE FROM trabajos WHERE id = ?'),
+  pendientes: db.prepare(`SELECT * FROM trabajos WHERE estado = 'Pendiente' ORDER BY id DESC`),
+  mios: db.prepare(`SELECT * FROM trabajos
+     WHERE (tecnico = ? OR tecnico2 = ?) AND (estado IN ('Aprobado','En progreso') OR fecha >= ?)
+     ORDER BY CASE estado WHEN 'En progreso' THEN 0 WHEN 'Aprobado' THEN 1 ELSE 2 END, id DESC`),
+  aceptar: db.prepare(`UPDATE trabajos SET estado='Aprobado', tecnico=?, turno=?, aceptado_en=?, actualizado_en=?
+     WHERE id = ? AND estado = 'Pendiente'`),
+  iniciar: db.prepare(`UPDATE trabajos SET estado='En progreso', hora_inicio=?, actualizado_en=?
+     WHERE id = ? AND estado = 'Aprobado' AND tecnico = ?`),
+  completar: db.prepare(`UPDATE trabajos SET estado='Completado', hora_fin=?, observaciones=COALESCE(?, observaciones), actualizado_en=?
+     WHERE id = ? AND estado = 'En progreso' AND tecnico = ?`),
+  liberar: db.prepare(`UPDATE trabajos SET estado='Pendiente', tecnico=NULL, tecnico2=NULL, aceptado_en=NULL, actualizado_en=?
+     WHERE id = ? AND estado = 'Aprobado' AND tecnico = ?`),
+  sesion: db.prepare('SELECT * FROM sesiones WHERE token = ?'),
+  crearSesion: db.prepare('INSERT INTO sesiones (token, rol, nombre, creado_en) VALUES (?, ?, ?, ?)'),
+  borrarSesion: db.prepare('DELETE FROM sesiones WHERE token = ?'),
+};
+
+const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'Completado'];
+
+// ---------------------------------------------------------------- Copias de seguridad
+function copiaDiaria() {
+  try {
+    const destino = path.join(COPIAS, `partes-${fechaLocal()}.db`);
+    if (!fs.existsSync(destino)) {
+      db.exec(`VACUUM INTO '${destino.replace(/'/g, "''")}'`);
+      log('Copia de seguridad creada:', destino);
+    }
+    const viejas = fs.readdirSync(COPIAS).filter((f) => f.endsWith('.db')).sort();
+    while (viejas.length > 60) fs.unlinkSync(path.join(COPIAS, viejas.shift()));
+  } catch (e) {
+    log('Error en la copia de seguridad:', e.message);
+  }
+}
+
+// ---------------------------------------------------------------- Tiempo real (WebSocket)
+/** clientes: Set de { ws, sesion, cliente: 'servicio' | 'web' } */
+const clientes = new Set();
+
+function enviar(ws, msg) {
+  if (ws.readyState === 1) ws.send(JSON.stringify(msg));
+}
+function difundir(msg, filtro = () => true) {
+  for (const c of clientes) if (filtro(c)) enviar(c.ws, msg);
+}
+function tecnicosConectados() {
+  const conAvisos = new Set();
+  const enWeb = new Set();
+  for (const c of clientes) {
+    if (c.sesion.rol !== 'tecnico') continue;
+    (c.cliente === 'servicio' ? conAvisos : enWeb).add(c.sesion.nombre);
+  }
+  return config.tecnicos.map((n) => ({ nombre: n, avisos: conAvisos.has(n), web: enWeb.has(n) }));
+}
+let ultimoConectados = '';
+function avisarConectados() {
+  const lista = tecnicosConectados();
+  const firma = JSON.stringify(lista);
+  if (firma === ultimoConectados) return;
+  ultimoConectados = firma;
+  difundir({ tipo: 'conectados', lista }, (c) => c.sesion.rol === 'responsable');
+}
+
+function eventoTrabajo(tipo, trabajo) {
+  difundir({ tipo, trabajo });
+}
+
+// Recordatorio: vuelve a avisar de los trabajos que siguen pendientes
+const ultimoAviso = new Map(); // id -> timestamp
+function revisarRecordatorios() {
+  const mins = config.recordatorioMinutos;
+  if (!mins || mins <= 0) return;
+  const limite = Date.now() - mins * 60000;
+  for (const t of q.pendientes.all()) {
+    const ultimo = ultimoAviso.get(t.id) || Date.parse(t.creado_en.replace(' ', 'T'));
+    if (ultimo <= limite) {
+      ultimoAviso.set(t.id, Date.now());
+      difundir({ tipo: 'recordatorio', trabajo: t }, (c) => c.sesion.rol === 'tecnico');
+      log(`Recordatorio enviado: trabajo #${t.id} sigue pendiente`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- HTTP helpers
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.apk': 'application/vnd.android.package-archive',
+  '.webmanifest': 'application/manifest+json',
+};
+
+function responder(res, status, datos) {
+  const cuerpo = JSON.stringify(datos);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(cuerpo);
+}
+class ErrorApi extends Error {
+  constructor(status, mensaje) {
+    super(mensaje);
+    this.status = status;
+  }
+}
+function leerCuerpo(req) {
+  return new Promise((resolve, reject) => {
+    let datos = '';
+    req.on('data', (c) => {
+      datos += c;
+      if (datos.length > 1e6) {
+        reject(new ErrorApi(413, 'Petición demasiado grande'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      if (!datos) return resolve({});
+      try {
+        resolve(JSON.parse(datos));
+      } catch {
+        reject(new ErrorApi(400, 'JSON no válido'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+function tokenDe(req, url) {
+  const h = req.headers['authorization'] || '';
+  if (h.startsWith('Bearer ')) return h.slice(7).trim();
+  return url.searchParams.get('token') || '';
+}
+function sesionDe(req, url) {
+  const token = tokenDe(req, url);
+  return token ? q.sesion.get(token) : undefined;
+}
+function exigir(sesion, rol) {
+  if (!sesion) throw new ErrorApi(401, 'Sesión no iniciada o caducada');
+  if (rol && sesion.rol !== rol) throw new ErrorApi(403, 'No tienes permiso para esta acción');
+}
+function texto(v, max = 2000) {
+  return String(v == null ? '' : v).trim().slice(0, max);
+}
+function servirEstatico(res, rel) {
+  const destino = path.normalize(path.join(PUBLIC, rel));
+  if (!destino.startsWith(PUBLIC)) {
+    res.writeHead(403);
+    return res.end();
+  }
+  fs.stat(destino, (err, st) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('No encontrado');
+    }
+    const fichero = st.isDirectory() ? path.join(destino, 'index.html') : destino;
+    fs.readFile(fichero, (err2, buf) => {
+      if (err2) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('No encontrado');
+      }
+      const headers = { 'Content-Type': MIME[path.extname(fichero).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
+      if (fichero.endsWith('.apk')) headers['Content-Disposition'] = 'attachment; filename="PartesCeiba.apk"';
+      res.writeHead(200, headers);
+      res.end(buf);
+    });
+  });
+}
+
+// ---------------------------------------------------------------- Exportar a Excel (CSV)
+function csvCelda(v) {
+  const s = v == null ? '' : String(v);
+  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function hora(dt) {
+  return dt ? dt.slice(11, 16) : '';
+}
+function fechaEs(f) {
+  if (!f) return '';
+  const [a, m, d] = f.split('-');
+  return `${d}/${m}/${a}`;
+}
+function exportarCsv(desde, hasta) {
+  const filas = db
+    .prepare('SELECT * FROM trabajos WHERE fecha >= ? AND fecha <= ? ORDER BY fecha, id')
+    .all(desde, hasta);
+  const cab = ['Fecha', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Hora inicio', 'Hora final', 'Estado', 'Tipología', 'Observaciones'];
+  const lineas = [cab.join(';')];
+  for (const t of filas) {
+    const tecnico = [t.tecnico, t.tecnico2].filter(Boolean).join('/');
+    lineas.push(
+      [fechaEs(t.fecha), t.turno, tecnico, t.ubicacion, t.descripcion, hora(t.hora_inicio), hora(t.hora_fin), t.estado, t.tipologia, t.observaciones]
+        .map(csvCelda)
+        .join(';')
+    );
+  }
+  return '﻿' + lineas.join('\r\n');
+}
+
+// ---------------------------------------------------------------- API
+async function api(req, res, url) {
+  const ruta = url.pathname;
+  const m = req.method;
+  const sesion = sesionDe(req, url);
+
+  if (ruta === '/api/config' && m === 'GET') {
+    return responder(res, 200, {
+      nombreHotel: config.nombreHotel,
+      departamento: config.departamento,
+      tecnicos: config.tecnicos,
+      responsables: config.responsables,
+      tipologias: config.tipologias,
+      estados: ESTADOS,
+      turnos: config.turnos.map((t) => t.nombre),
+      codigoTecnicos: !!config.codigoTecnicos,
+      servidor: ipsLocales().map((ip) => `http://${ip}:${config.puerto}`),
+    });
+  }
+
+  if (ruta === '/api/login' && m === 'POST') {
+    const b = await leerCuerpo(req);
+    let rol, nombre;
+    if (b.rol === 'responsable') {
+      nombre = texto(b.nombre, 80) || config.responsables[0];
+      if (!config.responsables.includes(nombre)) throw new ErrorApi(400, 'Responsable desconocido');
+      if (config.pinResponsable && String(b.pin || '') !== config.pinResponsable) throw new ErrorApi(401, 'PIN incorrecto');
+      rol = 'responsable';
+    } else {
+      nombre = texto(b.nombre, 80);
+      if (!config.tecnicos.includes(nombre)) throw new ErrorApi(400, 'Elige tu nombre de la lista');
+      if (config.codigoTecnicos && String(b.codigo || '').trim().toLowerCase() !== config.codigoTecnicos.toLowerCase()) {
+        throw new ErrorApi(401, 'Código del hotel incorrecto. Pídeselo al responsable.');
+      }
+      rol = 'tecnico';
+    }
+    const token = crypto.randomBytes(24).toString('hex');
+    q.crearSesion.run(token, rol, nombre, ahora());
+    log(`Inicio de sesión: ${nombre} (${rol})`);
+    return responder(res, 200, { token, rol, nombre });
+  }
+
+  if (ruta === '/api/logout' && m === 'POST') {
+    const token = tokenDe(req, url);
+    if (sesion) {
+      q.borrarSesion.run(token);
+      log(`Cierre de sesión: ${sesion.nombre} (${sesion.rol})`);
+      for (const c of [...clientes]) {
+        if (c.token === token) {
+          enviar(c.ws, { tipo: 'sesion_cerrada' });
+          c.ws.close(4001, 'logout');
+        }
+      }
+    }
+    return responder(res, 200, { ok: true });
+  }
+
+  if (ruta === '/api/sesion' && m === 'GET') {
+    exigir(sesion);
+    return responder(res, 200, { rol: sesion.rol, nombre: sesion.nombre });
+  }
+
+  if (ruta === '/api/conectados' && m === 'GET') {
+    exigir(sesion, 'responsable');
+    return responder(res, 200, tecnicosConectados());
+  }
+
+  if (ruta === '/api/exportar.csv' && m === 'GET') {
+    exigir(sesion, 'responsable');
+    const desde = url.searchParams.get('desde') || '0000-00-00';
+    const hasta = url.searchParams.get('hasta') || '9999-99-99';
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="partes_mantenimiento_${desde}_a_${hasta}.csv"`,
+    });
+    return res.end(exportarCsv(desde, hasta));
+  }
+
+  if (ruta === '/api/trabajos' && m === 'GET') {
+    exigir(sesion);
+    const vista = url.searchParams.get('vista');
+    if (sesion.rol === 'tecnico' || vista) {
+      if (vista === 'mios') {
+        const hace7 = fechaLocal(new Date(Date.now() - 7 * 86400000));
+        return responder(res, 200, q.mios.all(sesion.nombre, sesion.nombre, hace7));
+      }
+      return responder(res, 200, q.pendientes.all());
+    }
+    // Responsable: filtros opcionales
+    const cond = [];
+    const args = [];
+    const desde = url.searchParams.get('desde');
+    const hasta = url.searchParams.get('hasta');
+    const estado = url.searchParams.get('estado');
+    const tecnico = url.searchParams.get('tecnico');
+    const fechaCond = [];
+    if (desde) { fechaCond.push('fecha >= ?'); args.push(desde); }
+    if (hasta) { fechaCond.push('fecha <= ?'); args.push(hasta); }
+    if (fechaCond.length) {
+      // incluirAbiertos=1: además de los del periodo, muestra todos los que aún no están completados
+      const abiertos = url.searchParams.get('incluirAbiertos') === '1' ? " OR estado <> 'Completado'" : '';
+      cond.push(`((${fechaCond.join(' AND ')})${abiertos})`);
+    }
+    if (estado) { cond.push('estado = ?'); args.push(estado); }
+    if (tecnico) { cond.push('(tecnico = ? OR tecnico2 = ?)'); args.push(tecnico, tecnico); }
+    const sql = `SELECT * FROM trabajos ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''}
+      ORDER BY CASE estado WHEN 'Pendiente' THEN 0 WHEN 'Aprobado' THEN 1 WHEN 'En progreso' THEN 2 ELSE 3 END, id DESC LIMIT 1000`;
+    return responder(res, 200, db.prepare(sql).all(...args));
+  }
+
+  if (ruta === '/api/trabajos' && m === 'POST') {
+    exigir(sesion, 'responsable');
+    const b = await leerCuerpo(req);
+    const ubicacion = texto(b.ubicacion, 200);
+    const descripcion = texto(b.descripcion);
+    let tipologia = texto(b.tipologia, 60);
+    if (!ubicacion) throw new ErrorApi(400, 'Falta la ubicación');
+    if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
+    if (tipologia && !config.tipologias.includes(tipologia)) tipologia = 'Varios';
+    const ya = new Date();
+    const r = q.insertar.run(config.departamento || 'Mantenimiento', fechaLocal(ya), turnoDe(ya), ubicacion, descripcion, tipologia || null, sesion.nombre, ahora(ya), ahora(ya));
+    const t = q.porId.get(r.lastInsertRowid);
+    ultimoAviso.set(t.id, Date.now());
+    log(`Nuevo trabajo #${t.id} (${t.ubicacion}) creado por ${sesion.nombre}`);
+    eventoTrabajo('nuevo', t);
+    return responder(res, 201, t);
+  }
+
+  const mId = ruta.match(/^\/api\/trabajos\/(\d+)(\/estado)?$/);
+  if (mId) {
+    exigir(sesion);
+    const id = Number(mId[1]);
+    const actual = q.porId.get(id);
+    if (!actual) throw new ErrorApi(404, 'El trabajo no existe (puede que se haya borrado)');
+
+    if (!mId[2] && m === 'GET') return responder(res, 200, actual);
+
+    // --- Técnico cambia el estado
+    if (mId[2] && m === 'POST') {
+      exigir(sesion, 'tecnico');
+      const b = await leerCuerpo(req);
+      const yo = sesion.nombre;
+      const ya = ahora();
+      let r;
+      switch (b.estado) {
+        case 'Aprobado':
+          r = q.aceptar.run(yo, turnoDe(), ya, ya, id);
+          if (!r.changes) {
+            const t = q.porId.get(id);
+            throw new ErrorApi(409, t.tecnico ? `Este trabajo ya lo ha cogido ${t.tecnico}` : 'Este trabajo ya no está pendiente');
+          }
+          break;
+        case 'En progreso':
+          r = q.iniciar.run(ya, ya, id, yo);
+          if (!r.changes) throw new ErrorApi(409, 'Solo puedes empezar un trabajo aprobado y asignado a ti');
+          break;
+        case 'Completado': {
+          const obs = b.observaciones != null && texto(b.observaciones) !== '' ? texto(b.observaciones) : null;
+          r = q.completar.run(ya, obs, ya, id, yo);
+          if (!r.changes) throw new ErrorApi(409, 'Solo puedes completar un trabajo en progreso y asignado a ti');
+          break;
+        }
+        case 'Pendiente': // devolver un trabajo aceptado por error
+          r = q.liberar.run(ya, id, yo);
+          if (!r.changes) throw new ErrorApi(409, 'Solo puedes devolver un trabajo aprobado que no hayas empezado');
+          ultimoAviso.set(id, Date.now());
+          break;
+        default:
+          throw new ErrorApi(400, 'Estado no válido');
+      }
+      const t = q.porId.get(id);
+      log(`Trabajo #${id}: ${actual.estado} -> ${t.estado} (${yo})`);
+      eventoTrabajo(t.estado === 'Pendiente' ? 'nuevo' : 'actualizado', t);
+      return responder(res, 200, t);
+    }
+
+    // --- Responsable edita / corrige
+    if (!mId[2] && m === 'PUT') {
+      exigir(sesion, 'responsable');
+      const b = await leerCuerpo(req);
+      const c = { ...actual };
+      if (b.ubicacion !== undefined) c.ubicacion = texto(b.ubicacion, 200) || actual.ubicacion;
+      if (b.descripcion !== undefined) c.descripcion = texto(b.descripcion) || actual.descripcion;
+      if (b.tipologia !== undefined) c.tipologia = config.tipologias.includes(b.tipologia) ? b.tipologia : null;
+      if (b.observaciones !== undefined) c.observaciones = texto(b.observaciones) || null;
+      if (b.turno !== undefined) c.turno = texto(b.turno, 40) || null;
+      if (b.tecnico !== undefined) c.tecnico = config.tecnicos.includes(b.tecnico) ? b.tecnico : null;
+      if (b.tecnico2 !== undefined) c.tecnico2 = config.tecnicos.includes(b.tecnico2) && b.tecnico2 !== c.tecnico ? b.tecnico2 : null;
+      if (b.estado !== undefined && ESTADOS.includes(b.estado)) c.estado = b.estado;
+      const ya = ahora();
+      if (c.estado === 'Pendiente') {
+        c.tecnico = null; c.tecnico2 = null; c.aceptado_en = null; c.hora_inicio = null; c.hora_fin = null;
+      } else {
+        if (!c.tecnico) throw new ErrorApi(400, `Para poner el estado "${c.estado}" hay que elegir un técnico`);
+        if (!c.aceptado_en) c.aceptado_en = ya;
+        if (c.estado === 'Aprobado') { c.hora_inicio = null; c.hora_fin = null; }
+        if (c.estado === 'En progreso') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; }
+        if (c.estado === 'Completado') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = c.hora_fin || ya; }
+      }
+      db.prepare(`UPDATE trabajos SET ubicacion=?, descripcion=?, tipologia=?, observaciones=?, turno=?, tecnico=?, tecnico2=?,
+          estado=?, aceptado_en=?, hora_inicio=?, hora_fin=?, actualizado_en=? WHERE id=?`)
+        .run(c.ubicacion, c.descripcion, c.tipologia, c.observaciones, c.turno, c.tecnico, c.tecnico2, c.estado, c.aceptado_en, c.hora_inicio, c.hora_fin, ya, id);
+      const t = q.porId.get(id);
+      log(`Trabajo #${id} editado por ${sesion.nombre}`);
+      if (t.estado === 'Pendiente' && actual.estado !== 'Pendiente') {
+        ultimoAviso.set(id, Date.now());
+        eventoTrabajo('nuevo', t);
+      } else {
+        eventoTrabajo('actualizado', t);
+      }
+      return responder(res, 200, t);
+    }
+
+    if (!mId[2] && m === 'DELETE') {
+      exigir(sesion, 'responsable');
+      q.borrar.run(id);
+      ultimoAviso.delete(id);
+      log(`Trabajo #${id} borrado por ${sesion.nombre}`);
+      difundir({ tipo: 'eliminado', id });
+      return responder(res, 200, { ok: true });
+    }
+  }
+
+  throw new ErrorApi(404, 'Ruta no encontrada');
+}
+
+// ---------------------------------------------------------------- Servidor
+const servidor = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  try {
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname === '/') {
+      res.writeHead(302, { Location: '/responsable/' });
+      return res.end();
+    }
+    if (url.pathname === '/app' || url.pathname === '/responsable') {
+      res.writeHead(301, { Location: url.pathname + '/' });
+      return res.end();
+    }
+    return servirEstatico(res, decodeURIComponent(url.pathname));
+  } catch (e) {
+    if (e instanceof ErrorApi) return responder(res, e.status, { error: e.message });
+    log('Error:', e);
+    return responder(res, 500, { error: 'Error interno del servidor' });
+  }
+});
+
+const wss = new WebSocketServer({ noServer: true });
+servidor.on('upgrade', (req, socket, head) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname !== '/ws') return socket.destroy();
+  const token = url.searchParams.get('token') || '';
+  const sesion = token ? q.sesion.get(token) : undefined;
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    if (!sesion) {
+      enviar(ws, { tipo: 'sesion_invalida' });
+      return ws.close(4001, 'sesion');
+    }
+    const c = { ws, sesion, token, cliente: url.searchParams.get('cliente') === 'servicio' ? 'servicio' : 'web', vivo: true };
+    clientes.add(c);
+    ws.on('pong', () => { c.vivo = true; });
+    ws.on('message', (data) => {
+      // El cliente puede mandar {"tipo":"ping"}: respondemos para que sepa que la conexión sigue viva
+      try {
+        const msg = JSON.parse(String(data));
+        if (msg.tipo === 'ping') enviar(ws, { tipo: 'pong', hora: ahora() });
+      } catch { /* ignorar */ }
+    });
+    ws.on('close', () => {
+      clientes.delete(c);
+      if (c.cliente === 'servicio') log(`Avisos desconectados: ${sesion.nombre}`);
+      avisarConectados();
+    });
+    ws.on('error', () => {});
+    if (c.cliente === 'servicio') log(`Avisos conectados: ${sesion.nombre}`);
+    const hola = { tipo: 'hola', nombre: sesion.nombre, rol: sesion.rol, hora: ahora() };
+    if (sesion.rol === 'tecnico') hola.pendientes = q.pendientes.all();
+    if (sesion.rol === 'responsable') hola.conectados = tecnicosConectados();
+    enviar(ws, hola);
+    avisarConectados();
+  });
+});
+
+// Latido: detecta móviles que han perdido la conexión sin avisar (p. ej. salen del WiFi)
+setInterval(() => {
+  for (const c of clientes) {
+    if (!c.vivo) {
+      c.ws.terminate();
+      continue;
+    }
+    c.vivo = false;
+    try { c.ws.ping(); } catch { /* ignorar */ }
+  }
+}, 25000);
+
+setInterval(revisarRecordatorios, 30000);
+setInterval(copiaDiaria, 60 * 60000);
+
+servidor.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`\n*** El puerto ${config.puerto} ya está en uso (¿otra aplicación, o el servidor ya está abierto?).`);
+    console.error('*** Cambia "puerto" en config.json y vuelve a arrancar.\n');
+  } else {
+    console.error(e);
+  }
+  process.exit(1);
+});
+
+servidor.listen(config.puerto, '0.0.0.0', () => {
+  copiaDiaria();
+  const ips = ipsLocales();
+  console.log('');
+  console.log('  =====================================================');
+  console.log('   PARTES DE MANTENIMIENTO - servidor en marcha');
+  console.log('  =====================================================');
+  console.log(`   Web del responsable:  http://localhost:${config.puerto}/responsable/`);
+  for (const ip of ips) console.log(`   Desde otros equipos:  http://${ip}:${config.puerto}/responsable/`);
+  console.log('');
+  console.log('   Dirección del servidor para la app Android:');
+  for (const ip of ips) console.log(`        ${ip}:${config.puerto}`);
+  console.log('');
+  console.log('   No cierres esta ventana (o instálalo como tarea de inicio).');
+  console.log('  =====================================================');
+  console.log('');
+});
+
+function salir() {
+  log('Cerrando servidor...');
+  try { db.close(); } catch { /* ignorar */ }
+  process.exit(0);
+}
+process.on('SIGINT', salir);
+process.on('SIGTERM', salir);

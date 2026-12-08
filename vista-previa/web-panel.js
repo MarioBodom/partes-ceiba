@@ -1,0 +1,56 @@
+'use strict';
+/* Panel de la vista previa de la web de Joaquín: simula lo que harían los técnicos desde el móvil */
+{
+  const q = (s) => document.querySelector(s);
+  const esc = Comun.esc;
+  const panel = q('#demo-panel');
+  q('#demo-abrir').addEventListener('click', () => { panel.classList.toggle('oculto'); pintar(); });
+  q('#demo-cerrar').addEventListener('click', () => panel.classList.add('oculto'));
+  q('#demo-reset').addEventListener('click', async () => {
+    if (await Dialogo.confirmar('¿Volver a los datos de ejemplo? Se perderán los cambios hechos en esta vista previa.')) Demo.reiniciar();
+  });
+
+  // Al empezar, cuatro técnicos tienen la app con la sesión iniciada
+  for (const n of ['Lamine', 'Nelson', 'Sene', 'Maiuca']) Demo.appConectada(n, true);
+  const conApp = new Set(['Lamine', 'Nelson', 'Sene', 'Maiuca']);
+  const pin = q('#login-pin');
+  if (pin) pin.value = '1234';
+
+  function pintar() {
+    if (panel.classList.contains('oculto')) return;
+    const tecs = Demo.CONFIG.tecnicos;
+    q('#demo-tecs').innerHTML = tecs.map((n) => `<label class="demo-tec"><input type="checkbox" data-n="${esc(n)}" ${conApp.has(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('');
+    q('#demo-tecs').querySelectorAll('input').forEach((c) => c.addEventListener('change', () => {
+      Demo.appConectada(c.dataset.n, c.checked);
+      if (c.checked) conApp.add(c.dataset.n); else conApp.delete(c.dataset.n);
+    }));
+    const abiertos = Demo.trabajos().filter((t) => t.estado !== 'Completado').sort((a, b) => a.id - b.id);
+    const opciones = tecs.map((n) => `<option>${esc(n)}</option>`).join('');
+    q('#demo-trab').innerHTML = abiertos.length ? abiertos.map((t) => {
+      let accion = '';
+      if (t.estado === 'Pendiente') accion = `<select data-sel="${t.id}" aria-label="Técnico">${opciones}</select><button class="btn" data-id="${t.id}" data-e="Aprobado">acepta</button>`;
+      if (t.estado === 'Aprobado') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} empieza</button>`;
+      if (t.estado === 'En progreso') accion = `<button class="btn" data-id="${t.id}" data-e="Completado" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} termina</button>`;
+      return `<div class="demo-fila"><div><b>#${t.id} ${esc(t.ubicacion)}</b> <span class="${Comun.claseEstado(t.estado)}">${esc(t.estado)}</span></div><div class="demo-acc">${accion}</div></div>`;
+    }).join('') : '<p class="demo-nota">No hay trabajos abiertos. Crea uno con «+ Crear nuevo trabajo».</p>';
+    q('#demo-trab').querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {
+      const id = Number(b.dataset.id);
+      const tec = b.dataset.t || q(`[data-sel="${id}"]`).value;
+      try { Demo.comoTecnico(tec, id, b.dataset.e); } catch (e) { Dialogo.aviso(e.message); }
+    }));
+  }
+  Demo.alCambiar(pintar);
+
+  // Exportar: el visor no permite descargas, así que se enseña el contenido con un botón para copiarlo
+  window.verCsv = (desde, hasta) => {
+    const csv = Demo.exportarCsv(desde, hasta);
+    const filas = Demo.filasCsv(desde, hasta);
+    const m = q('#demo-csv');
+    m.querySelector('.demo-tabla').innerHTML = `<table><thead><tr>${filas[0].map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${filas.slice(1).map((f) => `<tr>${f.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="10">Sin trabajos en el periodo</td></tr>'}</tbody></table>`;
+    m.classList.remove('oculto');
+    q('#demo-copiar').onclick = async () => {
+      try { await navigator.clipboard.writeText(csv); Comun.toast('Copiado. Pégalo en Excel.'); } catch { Comun.toast('No se ha podido copiar'); }
+    };
+  };
+  q('#demo-csv-cerrar').addEventListener('click', () => q('#demo-csv').classList.add('oculto'));
+}

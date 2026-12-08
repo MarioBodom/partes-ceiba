@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Descargar la app de partes</title>
+<link rel="stylesheet" href="/estilos.css">
+<link rel="icon" href="/icono.png">
+<style> ol li { margin-bottom: 10px; } .dir { font-size: 22px; font-weight: 700; color: var(--azul); background: var(--azul-claro); padding: 8px 12px; border-radius: 8px; display: inline-block; } </style>
+</head>
+<body>
+<div class="login" style="max-width:520px">
+  <h1>App de partes (Android)</h1>
+  <p>Instálala una sola vez. Después recibirás los avisos de trabajos nuevos aunque tengas el móvil bloqueado.</p>
+  <a class="btn btn-primario btn-grande" style="display:block;text-align:center;text-decoration:none" href="/descargar/PartesCeiba.apk">⬇ Descargar app</a>
+  <ol style="margin-top:20px;padding-left:20px">
+    <li>Pulsa <b>Descargar app</b> y abre el archivo descargado.</li>
+    <li>Si el móvil pregunta, permite <b>«Instalar apps desconocidas»</b> para el navegador y vuelve atrás.</li>
+    <li>Pulsa <b>Instalar</b>. Si aparece un aviso de Play Protect, pulsa <b>«Más detalles» → «Instalar de todas formas»</b>.</li>
+    <li>Abre la app. Ya viene configurada con el servidor del hotel. Si alguna vez te pide la dirección, escribe:<br><span class="dir" id="dir"></span></li>
+    <li>Elige tu nombre, escribe el código del hotel (te lo da el responsable) y acepta los permisos de <b>notificaciones</b> y de <b>batería</b>.</li>
+  </ol>
+</div>
+<script>document.getElementById('dir').textContent = location.host;</script>
+</body>
+</html>

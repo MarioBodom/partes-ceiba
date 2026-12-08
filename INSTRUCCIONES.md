@@ -1,0 +1,166 @@
+# Partes de Mantenimiento · Guía de instalación y uso
+
+Versión 1.2 (fase 1: solo Mantenimiento, solo Android).
+
+Todo funciona **dentro de la red del hotel**, sin Internet, sin dominio y sin ningún servicio de pago.
+
+```
+PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (app)
+ · guarda los partes                               · reciben el aviso aunque
+ · web de Joaquín ◄── navegador de su PC             estén bloqueados
+```
+
+---
+
+## 1. Qué hay en el paquete
+
+| Carpeta / archivo | Para qué sirve |
+|---|---|
+| `servidor\` | Todo lo que se instala en el PC servidor. Usa el Node.js que ya tiene instalado el servidor. |
+| `servidor\1-PROBAR-SERVIDOR.bat` | Arranca el servidor en una ventana, para probar. |
+| `servidor\2-INSTALAR-INICIO-AUTOMATICO.bat` | Lo deja instalado para que arranque solo al encender el PC y abre el puerto en el Firewall. |
+| `servidor\3-DESINSTALAR-INICIO-AUTOMATICO.bat` | Lo quita (los datos no se borran). |
+| `servidor\REINICIAR-SERVIDOR.bat` | Reinicia el servidor después de cambiar la configuración. |
+| `servidor\config.json` | Configuración: puerto, PIN de Joaquín, técnicos, tipologías, turnos. |
+| `servidor\datos\` | Se crea sola. Aquí está la base de datos (`partes.db`), las copias diarias y el registro. |
+| `PartesCeiba.apk` | La app Android (también se descarga desde el propio servidor). |
+| `node-portable.zip` | Solo si el Node.js del servidor es anterior a la 22.13 (ver apartado 2). |
+| `android\` | Código fuente de la app y su **firma** (`android\firma\`). Guárdala: hace falta para publicar actualizaciones. |
+
+---
+
+## 2. Antes de empezar
+
+1. **El PC servidor** es el mismo Windows 10 de la app de control horario. Tiene que estar encendido siempre (también de noche, para el turno de noche).
+2. **El PC servidor tiene la IP `192.168.0.50`** y tiene que conservarla siempre (IP fija o «reserva DHCP» en el router). La app de los móviles ya viene configurada con `192.168.0.50:8085`.
+    **Node.js:** el servidor usa el Node.js que ya está instalado. Hace falta la versión **22.13 o superior**: abre una ventana de comandos y escribe `node -v`. Si sale una versión anterior, **no lo actualices** (lo usa la app de control horario): descomprime `node-portable.zip` dentro de `C:\PartesCeiba` (que quede `C:\PartesCeiba\node\node.exe`) y el servidor usará ese, sin tocar el otro.
+3. **Los técnicos pueden seguir en el WiFi de clientes.** En la configuración del portal de esa red (apartado «Acceso de autorización»), añade **`192.168.0.50`** (la IP del PC servidor) en **«Jardín amurallado»**, junto a la que ya hay (solo la IP, sin puerto). Así los móviles llegan al servidor, hayan pasado el portal o no, y las «Restricciones posteriores a la autorización» siguen bloqueando el resto de la red interna.
+    Como esa IP queda accesible para cualquiera en el WiFi de clientes (también huéspedes), la app de técnicos pide un **código del hotel** la primera vez (ver `codigoTecnicos` en el apartado 8) y conviene que el PC servidor no tenga carpetas compartidas abiertas.
+4. **Puerto:** por defecto se usa el **8085**. Si la app de control horario usara ese mismo puerto, el instalador lo detecta y avisa; en ese caso cambia `"puerto"` en `config.json` (por ejemplo a `8086`).
+
+---
+
+## 3. Instalar el servidor (una sola vez, unos 10 minutos)
+
+1. Copia la carpeta **`servidor`** a `C:\PartesCeiba` (que quede `C:\PartesCeiba\server.js`, `C:\PartesCeiba\config.json`, etc.).
+    Es mejor no dejarla en el Escritorio ni en Descargas.
+2. Abre `config.json` con el Bloc de notas y **cambia el PIN de Joaquín** (`"pinResponsable": "1234"`) y el **código del hotel** para los técnicos (`"codigoTecnicos": "mant2026"`). Guarda.
+3. Haz doble clic en **`1-PROBAR-SERVIDOR.bat`**. Se abre una ventana negra con algo así:
+
+        PARTES DE MANTENIMIENTO - servidor en marcha
+        Web del responsable:  http://localhost:8085/responsable/
+        Desde otros equipos:  http://192.168.0.50:8085/responsable/
+        Dirección del servidor para la app Android:
+             192.168.0.50:8085
+
+    Si Windows pregunta por el Firewall, pulsa **Permitir acceso**.
+    Abre en el navegador `http://localhost:8085/responsable/` para comprobar que funciona. **Cierra la ventana negra** cuando acabes.
+
+4. Haz **clic derecho** en **`2-INSTALAR-INICIO-AUTOMATICO.bat`** → **Ejecutar como administrador**.
+    Al terminar muestra en azul y amarillo las direcciones que hay que usar. **Apúntalas.**
+
+5. Listo. A partir de ahora el servidor arranca solo cada vez que se enciende el PC, aunque nadie inicie sesión en Windows, y se reinicia solo si falla.
+
+> **Ojo con Windows Update:** si el PC se reinicia por una actualización, el servidor vuelve a arrancar solo. Los técnicos verán «Sin conexión» unos minutos y después se reconectan sin hacer nada.
+
+---
+
+## 4. Joaquín (responsable) — web en el PC
+
+1. En el PC de Joaquín, abre el navegador y entra en `http://IP-DEL-SERVIDOR:8085/responsable/` (la dirección azul del paso 4). **Guárdala en favoritos.**
+2. Entra con su nombre y el PIN.
+3. Qué puede hacer:
+    - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
+    - **Lista de trabajos** con su estado, técnico y horas de inicio, fin y duración. Se actualiza sola en cuanto un técnico acepta, empieza o termina.
+    - Arriba ve **qué técnicos están recibiendo avisos en ese momento** (🟢 app con avisos, 🟡 solo navegador, ⚪ desconectado).
+    - Pulsando un trabajo puede **corregirlo**: cambiar el técnico, añadir un **compañero** (cuando lo hacen dos), cambiar el estado, el turno o las observaciones, o borrarlo.
+    - **Exportar a Excel:** descarga los trabajos del periodo elegido con las mismas columnas del Excel actual (Fecha, Turno, Nombre del Técnico, Área / Ubicación, Descripción, Hora inicio, Hora final, Estado, Tipología, Observaciones).
+
+Joaquín también puede abrir esa misma dirección desde su iPhone (dentro del WiFi del hotel) para ver y crear trabajos; lo único que no tendrá en el iPhone son los avisos con el móvil bloqueado.
+
+---
+
+## 5. Técnicos — instalar la app Android (una vez por móvil, 5 minutos)
+
+1. Conecta el móvil al **WiFi del hotel**.
+2. Abre Chrome en el móvil y entra en `http://IP-DEL-SERVIDOR:8085/descargar/` → **Descargar app**.
+    (También se puede pasar el archivo `PartesCeiba.apk` por WhatsApp, cable o pendrive.)
+3. Abre el archivo descargado. Si el móvil dice que no se permite instalar apps de esta fuente, pulsa **Ajustes** → activa **Permitir de esta fuente** → vuelve atrás → **Instalar**.
+    Si aparece **Play Protect** («app desconocida»), pulsa **Más detalles → Instalar de todas formas**. Es normal: la app no está en Google Play.
+4. Abre **Partes Ceiba**:
+    - La dirección del servidor (`192.168.0.50:8085`) ya viene puesta. Si algún día cambia, se corrige en la pantalla de entrada → «cambiar».
+    - Permite las **notificaciones**.
+    - Elige tu **nombre**, escribe el **código del hotel** (solo se pide la primera vez) → **Entrar**.
+    - Cuando pregunte por la batería («¿Permitir que la app se ejecute siempre en segundo plano?»), pulsa **Permitir**. **Es imprescindible** para que los avisos lleguen con el móvil bloqueado.
+5. Comprueba que en la barra de notificaciones aparece **«Avisos de trabajos · (tu nombre) — Conectado»**. Esa notificación fija es la que mantiene los avisos funcionando; no la quites.
+
+### Ajustes extra según la marca del móvil
+
+Algunas marcas cierran las apps en segundo plano aunque se haya permitido la batería. Si a alguien no le llegan los avisos con el móvil bloqueado:
+
+- **Xiaomi / Redmi / POCO:** Ajustes → Apps → Partes Ceiba → **Inicio automático: activado** y **Ahorro de batería: Sin restricciones**. En «Apps recientes», mantén pulsada la app y pon el **candado**.
+- **Samsung:** Ajustes → Batería → Límites de uso en segundo plano → quita Partes Ceiba de «Apps en suspensión» y añádela a **«Apps que nunca se suspenden»**.
+- **Huawei / Honor:** Ajustes → Batería → Inicio de aplicaciones → Partes Ceiba → **Gestionar manualmente** y activa las tres opciones.
+- **Oppo / Realme / OnePlus:** Ajustes → Batería → Partes Ceiba → **Permitir actividad en segundo plano** y **Permitir inicio automático**.
+
+---
+
+## 6. Uso diario de los técnicos
+
+1. **Al empezar el turno:** abre la app y entra con tu nombre. Desde ese momento te llegan los avisos.
+2. **Llega un aviso** (suena y vibra aunque el móvil esté bloqueado) → púlsalo → se abre el trabajo.
+3. **✋ Aceptar este trabajo** → pasa a **Aprobado** y queda asignado a ti. A los demás se les quita el aviso y ya no pueden cogerlo.
+    Si dos lo pulsan a la vez, solo uno se lo queda; al otro le sale «Este trabajo ya lo ha cogido…».
+4. Cuando vayas a empezarlo: **▶ Empezar** → **En progreso** (se guarda la **hora de inicio**).
+5. Al acabar: escribe observaciones si hace falta y pulsa **✔ Marcar como completado** (se guarda la **hora final**).
+6. Si aceptaste uno por error y aún no lo has empezado: **Devolver**. Vuelve a Pendiente y se avisa otra vez a todos.
+7. **Al terminar el turno: Salir.** Con la sesión cerrada ya no llegan avisos (por ejemplo, en los días libres).
+
+Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos por hacer y los completados de los últimos 7 días). El técnico solo puede cambiar el estado; el resto de datos los corrige Joaquín.
+
+---
+
+## 7. Cómo funcionan los avisos (y sus límites)
+
+- La app mantiene una conexión permanente con el servidor mientras el técnico tiene la sesión iniciada. Cuando Joaquín crea un trabajo, el servidor se lo envía al instante a todos los técnicos conectados.
+- **Solo funciona dentro del WiFi del hotel** (la red de clientes vale, con el jardín amurallado del apartado 2). La app habla siempre con el servidor por el WiFi, aunque el móvil no haya pasado el portal o se le haya caducado. Fuera, la notificación fija pone «Sin conexión… Reintentando» y en cuanto vuelves al WiFi se reconecta sola. Si al reconectar hay trabajos pendientes que no habías visto, te avisa.
+- Si un trabajo sigue **Pendiente a los 10 minutos**, se vuelve a avisar («Sigue pendiente: …»), y así cada 10 minutos hasta que alguien lo coja. Se cambia en `config.json` → `"recordatorioMinutos"` (0 = desactivado).
+- Si el móvil se reinicia, la app vuelve a conectarse sola (no hace falta volver a entrar).
+- Si un técnico sale de la cobertura WiFi en una zona concreta del hotel (sótanos, cuartos de máquinas), recibirá el aviso en cuanto vuelva a tener WiFi.
+
+---
+
+## 8. Mantenimiento
+
+- **Copias de seguridad:** el servidor hace una copia diaria automática en `datos\copias\` (guarda las últimas 60). Conviene copiar de vez en cuando la carpeta `datos` a un pendrive o a otro PC.
+- **Código del hotel para los técnicos:** `"codigoTecnicos"` en `config.json` (por defecto `mant2026`; da igual mayúsculas o minúsculas). Cámbialo por uno vuestro antes de repartirlo. Si se cambia, a cada móvil se le pedirá el nuevo la próxima vez que entre. Si lo dejas vacío (`""`), no se pide código.
+- **Cambiar técnicos, PIN, tipologías o turnos:** edita `config.json` con el Bloc de notas, guarda y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador.
+  Los nombres de los técnicos deben ir entre comillas y separados por comas, por ejemplo: `"tecnicos": ["Lamine", "Lionel", "Eusebio", "Nelson", "Sene", "Maiuca"]`.
+- **Registro:** `datos\servidor.log` guarda quién entra, quién acepta cada trabajo, etc. Sirve para revisar problemas.
+- **Mover el servidor a otro PC:** copia toda la carpeta `C:\PartesCeiba` (con `datos`), ejecuta allí el instalador y cambia la dirección del servidor en cada móvil (en la pantalla de entrada de la app → «cambiar»).
+- **Actualizar la app más adelante:** la nueva versión debe firmarse con la misma firma que está en `android\firma\` (contraseña `partesceiba`). **No pierdas esa carpeta**; sin ella habría que desinstalar y reinstalar la app en todos los móviles.
+
+---
+
+## 9. Problemas frecuentes
+
+| Problema | Solución |
+|---|---|
+| La app dice «Sin conexión» | ¿Está el móvil en el WiFi del hotel? ¿Está encendido el PC servidor? Prueba a abrir `http://IP:8085/app/` en Chrome del móvil. Si tampoco carga, revisa el servidor y el Firewall (vuelve a ejecutar el instalador como administrador). |
+| No llegan avisos con el móvil bloqueado | En la app, ¿sale algún cuadro amarillo (notificaciones o batería)? Púlsalo. Revisa los ajustes de la marca (apartado 5). Comprueba que la notificación fija dice «Conectado». En la web de Joaquín ese técnico debe salir en 🟢. |
+| El instalador dice que el puerto está ocupado | Cierra la ventana de prueba si sigue abierta. Si es otra aplicación, cambia `"puerto"` en `config.json`, vuelve a instalar y cambia la dirección en los móviles. |
+| Ha cambiado la IP del servidor | Pon una IP fija o una reserva DHCP en el router. Después cambia la dirección en cada móvil (pantalla de entrada → «cambiar»). |
+| «Código del hotel incorrecto» | El código está en `config.json` → `"codigoTecnicos"`. |
+| Joaquín olvidó el PIN | Está en `config.json` → `"pinResponsable"`. |
+
+---
+
+## 10. Decisiones que he tomado (se pueden cambiar)
+
+- **Dos técnicos en el mismo trabajo:** el trabajo lo acepta uno (queda asignado a él) y Joaquín puede añadir un **compañero** desde su web. En el Excel exportado salen como `Nelson/Eusebio`, igual que ahora.
+- **Turno:** se calcula solo con la hora en que se acepta el trabajo (Mañana desde 07:00, Tarde desde 15:00, Noche desde 23:00). Si los horarios son otros, cámbialos en `config.json`.
+- **Tipología:** la elige Joaquín al crear el trabajo (opcional). He añadido **Albañilería** porque aparece en el Excel actual.
+- **Observaciones:** el técnico puede escribirlas al completar el trabajo; Joaquín también puede editarlas.
+- **Acceso de Joaquín con PIN,** para que un técnico no pueda crear ni borrar trabajos desde la web.
+- **Técnicos: nombre + código del hotel** (el código solo la primera vez en cada móvil), para que un huésped del WiFi de clientes no pueda entrar como técnico.
+- **iPhone:** queda para una fase posterior. Los técnicos con iPhone pueden usar la web `http://IP:8085/app/` en Safari mientras está abierta, pero sin avisos con el móvil bloqueado.

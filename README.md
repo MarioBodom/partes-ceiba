@@ -1,0 +1,34 @@
+# Partes Ceiba
+
+Sistema de partes de trabajo del hotel (fase 1: Mantenimiento). Funciona solo en la red del hotel, sin servicios de pago.
+
+| Carpeta | Qué es | Con qué se edita |
+|---|---|---|
+| `servidor/` | Servidor para el PC de BioTime (192.168.0.50): API, base de datos SQLite y avisos en tiempo real (Node.js). | VS Code |
+| `servidor/public/responsable/` | Web de Joaquín (lista, crear trabajo, exportar a Excel). | VS Code |
+| `servidor/public/app/` | **Pantallas de los técnicos.** La app Android las carga desde el servidor. | VS Code |
+| `android/` | App Android nativa: muestra esas pantallas y mantiene los avisos con el móvil bloqueado. | Android Studio |
+| `vista-previa/` | Generador de las vistas previas (artefactos) con datos de ejemplo. | VS Code |
+| `INSTRUCCIONES.md` | Guía de instalación y uso para el hotel. | |
+
+## Qué hay que tocar para cada cambio
+
+- **Cambiar pantallas, textos, botones o campos de la app de técnicos:** `servidor/public/app/` (HTML/JS/CSS). No hace falta recompilar ni reinstalar la app: los móviles cargan las pantallas del servidor, basta con copiar los archivos al servidor y recargar.
+- **Cambiar la web de Joaquín:** `servidor/public/responsable/`.
+- **Cambiar datos o reglas (estados, quién puede qué, exportación):** `servidor/server.js`.
+- **Técnicos, PIN, código del hotel, tipologías, turnos, puerto:** `servidor/config.json` en el servidor (se crea solo a partir de `config.ejemplo.json`).
+- **Avisos, notificaciones, permisos o comportamiento con el móvil bloqueado:** `android/` con Android Studio. Hay que subir `versionCode` y `versionName` en `android/app/build.gradle.kts` y reinstalar el APK en los móviles.
+
+## Android Studio
+
+1. Instala [Android Studio](https://developer.android.com/studio) (gratis).
+2. *File > Open* y elige la carpeta **`android`** (no la raíz del repositorio).
+3. Copia la carpeta `firma` (no está en GitHub, ver abajo) dentro de `android/`.
+4. *Build > Generate Signed App Bundle / APK > APK* o, con un móvil conectado por USB, el botón ▶.
+
+## Lo que NO está en GitHub (a propósito)
+
+- `android/firma/`: la clave con la que se firma la app. **Sin ella no se pueden publicar actualizaciones** que se instalen encima de la app actual. Guárdala aparte (pendrive y otra copia segura).
+- `servidor/config.json`: PIN y código reales del hotel.
+- `servidor/datos/`: la base de datos y las copias de seguridad.
+- `servidor/node/`: Node.js portable (≈100 MB). Está en `node-portable.zip`.

@@ -1,0 +1,138 @@
+:root {
+  --azul: #1f4e79;
+  --azul-claro: #e8f0f8;
+  --texto: #1d2430;
+  --gris: #6b7480;
+  --borde: #d9dee5;
+  --fondo: #f4f6f9;
+  --blanco: #fff;
+  --pendiente: #c0392b;
+  --pendiente-bg: #fdecea;
+  --aprobado: #8a6d00;
+  --aprobado-bg: #fff6d6;
+  --progreso: #1565c0;
+  --progreso-bg: #e3f0ff;
+  --completado: #2e7d32;
+  --completado-bg: #e6f4e7;
+  --radio: 10px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: var(--texto);
+  background: var(--fondo);
+  font-size: 16px;
+  line-height: 1.4;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+.oculto { display: none !important; }
+
+/* ---------- Cabecera ---------- */
+.cabecera {
+  background: var(--azul);
+  color: #fff;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.cabecera h1 { font-size: 18px; margin: 0; font-weight: 600; flex: 1; }
+.cabecera .quien { font-size: 14px; opacity: .9; }
+.btn-cab {
+  background: rgba(255,255,255,.15);
+  border: 1px solid rgba(255,255,255,.35);
+  color: #fff;
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+/* ---------- Botones ---------- */
+.btn {
+  border: 1px solid var(--borde);
+  background: var(--blanco);
+  border-radius: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.btn:disabled { opacity: .5; cursor: default; }
+.btn-primario { background: var(--azul); border-color: var(--azul); color: #fff; }
+.btn-verde { background: var(--completado); border-color: var(--completado); color: #fff; }
+.btn-azul { background: var(--progreso); border-color: var(--progreso); color: #fff; }
+.btn-rojo { background: var(--blanco); border-color: var(--pendiente); color: var(--pendiente); }
+.btn-grande { width: 100%; padding: 16px; font-size: 18px; border-radius: 12px; }
+
+/* ---------- Formularios ---------- */
+.campo { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
+.campo label { font-size: 13px; color: var(--gris); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.campo input, .campo select, .campo textarea {
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fff;
+  width: 100%;
+}
+.campo textarea { min-height: 90px; resize: vertical; }
+.campo .fijo { padding: 10px 12px; background: var(--fondo); border-radius: 8px; border: 1px dashed var(--borde); }
+.error { color: var(--pendiente); background: var(--pendiente-bg); padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; }
+
+/* ---------- Estados ---------- */
+.estado {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.estado-Pendiente { color: var(--pendiente); background: var(--pendiente-bg); }
+.estado-Aprobado { color: var(--aprobado); background: var(--aprobado-bg); }
+.estado-En-progreso { color: var(--progreso); background: var(--progreso-bg); }
+.estado-Completado { color: var(--completado); background: var(--completado-bg); }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--azul-claro); color: var(--azul); font-size: 12px; font-weight: 600; }
+
+/* ---------- Login ---------- */
+.login {
+  max-width: 380px;
+  margin: 8vh auto 0;
+  background: #fff;
+  padding: 28px 24px;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.08);
+}
+.login h1 { margin: 0 0 4px; font-size: 22px; color: var(--azul); }
+.login p { margin: 0 0 20px; color: var(--gris); }
+
+/* ---------- Aviso / toast ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: #222;
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 10px;
+  z-index: 100;
+  max-width: 90vw;
+  box-shadow: 0 6px 20px rgba(0,0,0,.25);
+}
+.aviso {
+  background: var(--aprobado-bg);
+  border: 1px solid #f0d77a;
+  color: #5c4a00;
+  border-radius: var(--radio);
+  padding: 12px 14px;
+  margin: 12px;
+  font-size: 14px;
+}
+.aviso button { margin-top: 8px; }
+.vacio { text-align: center; color: var(--gris); padding: 40px 16px; }
+.conexion { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.15); }
+.conexion.mal { background: #c0392b; }

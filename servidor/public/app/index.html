@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<title>Partes · Mantenimiento</title>
+<link rel="stylesheet" href="/estilos.css">
+<link rel="icon" href="/icono.png">
+<style>
+  body { padding-bottom: 72px; }
+  .pestanas {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    display: flex; background: #fff; border-top: 1px solid var(--borde); z-index: 10;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .pestanas button {
+    flex: 1; border: 0; background: none; padding: 12px 4px 14px; font-size: 15px; font-weight: 600; color: var(--gris); cursor: pointer;
+    border-top: 3px solid transparent;
+  }
+  .pestanas button.activa { color: var(--azul); border-top-color: var(--azul); }
+  .contador { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--pendiente); color: #fff; font-size: 12px; line-height: 20px; margin-left: 4px; }
+  .contador.gris { background: var(--gris); }
+  .lista { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .tarjeta {
+    background: #fff; border-radius: var(--radio); padding: 14px; border: 1px solid var(--borde);
+    box-shadow: 0 1px 3px rgba(0,0,0,.04); cursor: pointer; border-left: 5px solid var(--borde);
+  }
+  .tarjeta.b-Pendiente { border-left-color: var(--pendiente); }
+  .tarjeta.b-Aprobado { border-left-color: #e0b400; }
+  .tarjeta.b-En-progreso { border-left-color: var(--progreso); }
+  .tarjeta.b-Completado { border-left-color: var(--completado); }
+  .tarjeta .fila { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .tarjeta .ubic { font-weight: 700; font-size: 18px; }
+  .tarjeta .desc { margin: 6px 0; color: #333; }
+  .tarjeta .meta { font-size: 13px; color: var(--gris); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .seccion-titulo { font-size: 13px; font-weight: 700; color: var(--gris); text-transform: uppercase; margin: 8px 4px 0; }
+  .detalle { padding: 16px; }
+  .detalle .bloque { background: #fff; border-radius: var(--radio); border: 1px solid var(--borde); padding: 4px 16px; margin-bottom: 16px; }
+  .detalle .dato { padding: 12px 0; border-bottom: 1px solid #eef0f3; }
+  .detalle .dato:last-child { border-bottom: 0; }
+  .detalle .etq { font-size: 12px; color: var(--gris); text-transform: uppercase; font-weight: 700; letter-spacing: .03em; }
+  .detalle .val { font-size: 17px; margin-top: 2px; white-space: pre-wrap; }
+  .detalle .val.grande { font-size: 22px; font-weight: 700; }
+  .acciones { display: flex; flex-direction: column; gap: 10px; }
+  .toast { bottom: 84px; }
+  .volver { background: none; border: 0; color: #fff; font-size: 24px; padding: 0 8px 0 0; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<!-- ===== Login ===== -->
+<section id="v-login" class="oculto">
+  <div class="login">
+    <h1>Partes de trabajo</h1>
+    <p id="login-sub">Mantenimiento</p>
+    <div id="login-error" class="error oculto"></div>
+    <div class="campo">
+      <label for="login-nombre">¿Quién eres?</label>
+      <select id="login-nombre"><option value="">Elige tu nombre…</option></select>
+    </div>
+    <div class="campo oculto" id="c-codigo">
+      <label for="login-codigo">Código del hotel</label>
+      <input id="login-codigo" type="text" autocomplete="off" autocapitalize="none" placeholder="Te lo da el responsable">
+    </div>
+    <button id="login-entrar" class="btn btn-primario btn-grande">Entrar</button>
+    <p style="margin-top:18px;font-size:13px">Al entrar empezarás a recibir los avisos de trabajos nuevos. Cierra sesión al terminar tu turno.</p>
+  </div>
+</section>
+
+<!-- ===== Principal ===== -->
+<section id="v-main" class="oculto">
+  <header class="cabecera">
+    <button id="btn-volver" class="volver oculto" aria-label="Volver">&#8592;</button>
+    <h1 id="titulo">Trabajos</h1>
+    <span id="conexion" class="conexion">●</span>
+    <button id="btn-salir" class="btn-cab">Salir</button>
+  </header>
+
+  <div id="avisos-app"></div>
+
+  <div id="v-lista" class="lista"></div>
+  <div id="v-detalle" class="detalle oculto"></div>
+
+  <nav class="pestanas" id="pestanas">
+    <button data-tab="pendientes" class="activa">Trabajos <span id="c-pend" class="contador oculto">0</span></button>
+    <button data-tab="mios">Mis trabajos <span id="c-mios" class="contador gris oculto">0</span></button>
+  </nav>
+</section>
+
+<script src="/comun.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

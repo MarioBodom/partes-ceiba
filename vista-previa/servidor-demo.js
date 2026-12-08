@@ -1,0 +1,360 @@
+/* Servidor de demostración: imita en el navegador la API y los avisos del servidor real
+   (server.js) con datos de ejemplo. Solo para las vistas previas. */
+(function () {
+  'use strict';
+  const pad = (n) => String(n).padStart(2, '0');
+  const fechaLocal = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const ahora = (d = new Date()) => `${fechaLocal(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+  const CONFIG = {
+    nombreHotel: 'Hotel Ceiba',
+    departamento: 'Mantenimiento',
+    pinResponsable: '1234',
+    codigoTecnicos: 'mant2026',
+    responsables: ['Joaquín'],
+    tecnicos: ['Lamine', 'Lionel', 'Eusebio', 'Nelson', 'Sene', 'Maiuca'],
+    tipologias: ['Electricidad', 'Fontanería', 'Carpintería', 'Pintura', 'Albañilería', 'Varios'],
+    turnos: [{ nombre: 'Mañana', desde: '07:00' }, { nombre: 'Tarde', desde: '15:00' }, { nombre: 'Noche', desde: '23:00' }],
+    recordatorioMinutos: 10,
+  };
+  const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'Completado'];
+
+  function turnoDe(d = new Date()) {
+    const ts = CONFIG.turnos.map((t) => { const [h, m] = t.desde.split(':').map(Number); return { nombre: t.nombre, min: h * 60 + m }; }).sort((a, b) => a.min - b.min);
+    const min = d.getHours() * 60 + d.getMinutes();
+    let actual = ts[ts.length - 1];
+    for (const t of ts) if (min >= t.min) actual = t;
+    return actual.nombre;
+  }
+
+  // ------------------------------------------------------------ Datos de ejemplo (parecidos al Excel)
+  function ejemplo() {
+    const ya = Date.now();
+    const hace = (min) => new Date(ya - min * 60000);
+    const lista = [];
+    let id = 0;
+    function t(o) {
+      id++;
+      const creado = hace(o.creado);
+      const tr = {
+        id, departamento: 'Mantenimiento', fecha: fechaLocal(creado), turno: turnoDe(creado), ubicacion: o.ubic, descripcion: o.desc,
+        tipologia: o.tipo || null, estado: o.estado || 'Pendiente', tecnico: o.tec || null, tecnico2: o.tec2 || null,
+        observaciones: o.obs || null, creado_por: 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null, actualizado_en: ahora(creado),
+      };
+      if (tr.estado !== 'Pendiente') { const a = hace(o.creado - (o.acepta || 3)); tr.aceptado_en = ahora(a); tr.turno = turnoDe(a); }
+      if (o.inicio != null) tr.hora_inicio = ahora(hace(o.inicio));
+      if (o.fin != null) tr.hora_fin = ahora(hace(o.fin));
+      tr.actualizado_en = tr.hora_fin || tr.hora_inicio || tr.aceptado_en || tr.creado_en;
+      lista.push(tr);
+    }
+    const D = 1440;
+    t({ ubic: 'Cocina', desc: 'Revisar campana extractora, hace ruido', tipo: 'Varios', estado: 'Completado', tec: 'Nelson', creado: 2 * D + 300, inicio: 2 * D + 280, fin: 2 * D + 240 });
+    t({ ubic: '402', desc: 'Sellar plato de ducha', tipo: 'Albañilería', estado: 'Completado', tec: 'Eusebio', creado: 2 * D + 200, inicio: 2 * D + 190, fin: 2 * D + 120, obs: 'Silicona blanca, dejar secar 24 h antes de usar' });
+    t({ ubic: 'Economato', desc: 'Sustituir 1 luz', tipo: 'Electricidad', estado: 'Completado', tec: 'Lamine', creado: D + 420, inicio: D + 410, fin: D + 395 });
+    t({ ubic: '125', desc: 'Colocar argollas de perchas', tipo: 'Carpintería', estado: 'Completado', tec: 'Maiuca', creado: D + 380, inicio: D + 360, fin: D + 330 });
+    t({ ubic: '311', desc: 'Cambio de dos luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Lionel', creado: D + 300, inicio: D + 290, fin: D + 270 });
+    t({ ubic: 'Bioko', desc: 'Llevar rollo de impresora', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: D + 250, inicio: D + 245, fin: D + 238 });
+    t({ ubic: '208', desc: 'Pintar marco de la puerta', tipo: 'Pintura', estado: 'Completado', tec: 'Maiuca', creado: D + 200, inicio: D + 150, fin: D + 60 });
+    t({ ubic: 'Escalera de clientes', desc: 'Sustituir 6 luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Lamine', creado: 200, inicio: 190, fin: 120 });
+    t({ ubic: 'Piscina', desc: 'Reparar cama de piscina', tipo: 'Carpintería', estado: 'Completado', tec: 'Nelson', creado: 170, inicio: 160, fin: 110 });
+    t({ ubic: '113', desc: 'Limpiar rejilla del aire acondicionado', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: 150, inicio: 140, fin: 125 });
+    t({ ubic: 'Ascensores clientes', desc: 'Cambiar tapete completo', tipo: 'Varios', estado: 'Completado', tec: 'Eusebio', tec2: 'Nelson', creado: 130, inicio: 120, fin: 70 });
+    t({ ubic: '315', desc: 'Limpiar agua del techo del baño', tipo: 'Fontanería', estado: 'En progreso', tec: 'Eusebio', creado: 55, inicio: 40 });
+    t({ ubic: 'Cocina', desc: 'Desatascar desagüe del fregadero', tipo: 'Fontanería', estado: 'Aprobado', tec: 'Lionel', creado: 20, acepta: 5 });
+    t({ ubic: 'Lavandería', desc: 'Subir térmico de planchas', tipo: 'Electricidad', creado: 12 });
+    t({ ubic: '507', desc: 'Puerta de entrada bloqueada, el cliente no puede entrar', tipo: 'Carpintería', creado: 4 });
+    return { trabajos: lista, seq: id, sesiones: {} };
+  }
+
+  class ErrorApi extends Error { constructor(status, m) { super(m); this.status = status; } }
+  const texto = (v, max = 2000) => String(v == null ? '' : v).trim().slice(0, max);
+
+  window.crearServidorDemo = function (clave) {
+    let datos;
+    try { datos = JSON.parse(Almacen.getItem(clave)); } catch { datos = null; }
+    if (!datos || !Array.isArray(datos.trabajos)) datos = ejemplo();
+    const guardar = () => { try { Almacen.setItem(clave, JSON.stringify(datos)); } catch { /* sin almacenamiento */ } };
+    guardar();
+
+    const oyentes = [];
+    const cambio = () => { guardar(); for (const f of oyentes) setTimeout(f, 0); };
+    const porId = (id) => datos.trabajos.find((t) => t.id === id);
+    const copia = (t) => (t ? JSON.parse(JSON.stringify(t)) : t);
+    const pendientes = () => datos.trabajos.filter((t) => t.estado === 'Pendiente').sort((a, b) => b.id - a.id).map(copia);
+    const ordenEstado = { Pendiente: 0, Aprobado: 1, 'En progreso': 2, Completado: 3 };
+
+    // ---------------------------------------------------------- Tiempo real
+    const clientes = new Set();
+    function enviar(c, msg) { setTimeout(() => c.ws._recibir(msg), 40); }
+    function difundir(msg, filtro = () => true) { for (const c of clientes) if (filtro(c)) enviar(c, msg); }
+    function conectados() {
+      const app = new Set(), web = new Set();
+      for (const c of clientes) if (c.sesion.rol === 'tecnico') (c.cliente === 'servicio' ? app : web).add(c.sesion.nombre);
+      return CONFIG.tecnicos.map((n) => ({ nombre: n, avisos: app.has(n), web: web.has(n) }));
+    }
+    let firmaCon = '';
+    function avisarConectados() {
+      const lista = conectados();
+      const f = JSON.stringify(lista);
+      if (f === firmaCon) return;
+      firmaCon = f;
+      difundir({ tipo: 'conectados', lista }, (c) => c.sesion.rol === 'responsable');
+      cambio();
+    }
+    const evento = (tipo, t) => { difundir({ tipo, trabajo: copia(t) }); cambio(); };
+
+    const ultimoAviso = new Map();
+    for (const t of datos.trabajos) if (t.estado === 'Pendiente') ultimoAviso.set(t.id, Date.now());
+    setInterval(() => {
+      const limite = Date.now() - CONFIG.recordatorioMinutos * 60000;
+      for (const t of pendientes()) {
+        if ((ultimoAviso.get(t.id) || 0) <= limite) {
+          ultimoAviso.set(t.id, Date.now());
+          difundir({ tipo: 'recordatorio', trabajo: t }, (c) => c.sesion.rol === 'tecnico');
+        }
+      }
+    }, 30000);
+
+    class WS {
+      constructor(url) {
+        this.readyState = 0;
+        this.onopen = this.onmessage = this.onclose = this.onerror = null;
+        const u = new URL(url, 'http://demo');
+        this._token = u.searchParams.get('token') || '';
+        this._cliente = u.searchParams.get('cliente') === 'servicio' ? 'servicio' : 'web';
+        setTimeout(() => conectar(this), 80);
+      }
+      send(d) { try { const m = JSON.parse(d); if (m.tipo === 'ping') this._recibir({ tipo: 'pong', hora: ahora() }); } catch { /* */ } }
+      close(code = 1000) {
+        if (this.readyState >= 2) return;
+        this.readyState = 3;
+        for (const c of [...clientes]) if (c.ws === this) clientes.delete(c);
+        avisarConectados();
+        setTimeout(() => this.onclose && this.onclose({ code }), 0);
+      }
+      _recibir(msg) { if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(msg) }); }
+    }
+    function conectar(ws) {
+      if (ws.readyState !== 0) return;
+      ws.readyState = 1;
+      const sesion = datos.sesiones[ws._token];
+      if (ws.onopen) ws.onopen({});
+      if (!sesion) { ws._recibir({ tipo: 'sesion_invalida' }); ws.close(4001); return; }
+      clientes.add({ ws, sesion, token: ws._token, cliente: ws._cliente });
+      const hola = { tipo: 'hola', nombre: sesion.nombre, rol: sesion.rol, hora: ahora() };
+      if (sesion.rol === 'tecnico') hola.pendientes = pendientes();
+      if (sesion.rol === 'responsable') hola.conectados = conectados();
+      enviar({ ws }, hola);
+      avisarConectados();
+    }
+
+    // ---------------------------------------------------------- API (igual que server.js)
+    function crearSesion(rol, nombre) {
+      const token = Math.random().toString(16).slice(2) + Date.now().toString(16);
+      datos.sesiones[token] = { rol, nombre };
+      guardar();
+      return token;
+    }
+    function exigir(s, rol) {
+      if (!s) throw new ErrorApi(401, 'Sesión no iniciada o caducada');
+      if (rol && s.rol !== rol) throw new ErrorApi(403, 'No tienes permiso para esta acción');
+    }
+    function crearTrabajo(b, quien) {
+      const ubicacion = texto(b.ubicacion, 200), descripcion = texto(b.descripcion);
+      let tipologia = texto(b.tipologia, 60);
+      if (!ubicacion) throw new ErrorApi(400, 'Falta la ubicación');
+      if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
+      if (tipologia && !CONFIG.tipologias.includes(tipologia)) tipologia = 'Varios';
+      const d = new Date();
+      const t = { id: ++datos.seq, departamento: 'Mantenimiento', fecha: fechaLocal(d), turno: turnoDe(d), ubicacion, descripcion, tipologia: tipologia || null,
+        estado: 'Pendiente', tecnico: null, tecnico2: null, observaciones: null, creado_por: quien, creado_en: ahora(d), aceptado_en: null, hora_inicio: null, hora_fin: null, actualizado_en: ahora(d) };
+      datos.trabajos.push(t);
+      ultimoAviso.set(t.id, Date.now());
+      evento('nuevo', t);
+      return copia(t);
+    }
+    function cambiarEstado(id, yo, b) {
+      const t = porId(id);
+      if (!t) throw new ErrorApi(404, 'El trabajo no existe (puede que se haya borrado)');
+      const ya = ahora();
+      switch (b.estado) {
+        case 'Aprobado':
+          if (t.estado !== 'Pendiente') throw new ErrorApi(409, t.tecnico ? `Este trabajo ya lo ha cogido ${t.tecnico}` : 'Este trabajo ya no está pendiente');
+          Object.assign(t, { estado: 'Aprobado', tecnico: yo, turno: turnoDe(), aceptado_en: ya });
+          break;
+        case 'En progreso':
+          if (t.estado !== 'Aprobado' || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes empezar un trabajo aprobado y asignado a ti');
+          Object.assign(t, { estado: 'En progreso', hora_inicio: ya });
+          break;
+        case 'Completado':
+          if (t.estado !== 'En progreso' || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes completar un trabajo en progreso y asignado a ti');
+          Object.assign(t, { estado: 'Completado', hora_fin: ya });
+          if (b.observaciones != null && texto(b.observaciones) !== '') t.observaciones = texto(b.observaciones);
+          break;
+        case 'Pendiente':
+          if (t.estado !== 'Aprobado' || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes devolver un trabajo aprobado que no hayas empezado');
+          Object.assign(t, { estado: 'Pendiente', tecnico: null, tecnico2: null, aceptado_en: null });
+          ultimoAviso.set(id, Date.now());
+          break;
+        default:
+          throw new ErrorApi(400, 'Estado no válido');
+      }
+      t.actualizado_en = ya;
+      evento(t.estado === 'Pendiente' ? 'nuevo' : 'actualizado', t);
+      return copia(t);
+    }
+
+    function api(m, ruta, q, b, token) {
+      const s = token ? datos.sesiones[token] : undefined;
+      if (ruta === '/api/config' && m === 'GET') {
+        return { nombreHotel: CONFIG.nombreHotel, departamento: CONFIG.departamento, tecnicos: CONFIG.tecnicos, responsables: CONFIG.responsables,
+          tipologias: CONFIG.tipologias, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
+      }
+      if (ruta === '/api/login' && m === 'POST') {
+        if (b.rol === 'responsable') {
+          const nombre = texto(b.nombre, 80) || CONFIG.responsables[0];
+          if (!CONFIG.responsables.includes(nombre)) throw new ErrorApi(400, 'Responsable desconocido');
+          if (String(b.pin || '') !== CONFIG.pinResponsable) throw new ErrorApi(401, 'PIN incorrecto');
+          return { token: crearSesion('responsable', nombre), rol: 'responsable', nombre };
+        }
+        const nombre = texto(b.nombre, 80);
+        if (!CONFIG.tecnicos.includes(nombre)) throw new ErrorApi(400, 'Elige tu nombre de la lista');
+        if (String(b.codigo || '').trim().toLowerCase() !== CONFIG.codigoTecnicos) throw new ErrorApi(401, 'Código del hotel incorrecto. Pídeselo al responsable.');
+        return { token: crearSesion('tecnico', nombre), rol: 'tecnico', nombre };
+      }
+      if (ruta === '/api/logout' && m === 'POST') {
+        if (s) {
+          delete datos.sesiones[token];
+          guardar();
+          for (const c of [...clientes]) if (c.token === token) { c.ws._recibir({ tipo: 'sesion_cerrada' }); c.ws.close(4001); }
+        }
+        return { ok: true };
+      }
+      if (ruta === '/api/sesion' && m === 'GET') { exigir(s); return { rol: s.rol, nombre: s.nombre }; }
+      if (ruta === '/api/conectados' && m === 'GET') { exigir(s, 'responsable'); return conectados(); }
+      if (ruta === '/api/trabajos' && m === 'GET') {
+        exigir(s);
+        const vista = q.get('vista');
+        if (s.rol === 'tecnico' || vista) {
+          if (vista === 'mios') {
+            const hace7 = fechaLocal(new Date(Date.now() - 7 * 86400000));
+            return datos.trabajos
+              .filter((t) => (t.tecnico === s.nombre || t.tecnico2 === s.nombre) && (t.estado === 'Aprobado' || t.estado === 'En progreso' || t.fecha >= hace7))
+              .sort((a, b) => ({ 'En progreso': 0, Aprobado: 1 }[a.estado] ?? 2) - ({ 'En progreso': 0, Aprobado: 1 }[b.estado] ?? 2) || b.id - a.id)
+              .map(copia);
+          }
+          return pendientes();
+        }
+        const desde = q.get('desde'), hasta = q.get('hasta'), estado = q.get('estado'), tecnico = q.get('tecnico'), abiertos = q.get('incluirAbiertos') === '1';
+        return datos.trabajos
+          .filter((t) => {
+            const enFechas = (!desde || t.fecha >= desde) && (!hasta || t.fecha <= hasta);
+            if ((desde || hasta) && !(enFechas || (abiertos && t.estado !== 'Completado'))) return false;
+            if (estado && t.estado !== estado) return false;
+            if (tecnico && t.tecnico !== tecnico && t.tecnico2 !== tecnico) return false;
+            return true;
+          })
+          .sort((a, b) => ordenEstado[a.estado] - ordenEstado[b.estado] || b.id - a.id)
+          .map(copia);
+      }
+      if (ruta === '/api/trabajos' && m === 'POST') { exigir(s, 'responsable'); return crearTrabajo(b, s.nombre); }
+      const mId = ruta.match(/^\/api\/trabajos\/(\d+)(\/estado)?$/);
+      if (mId) {
+        exigir(s);
+        const id = Number(mId[1]);
+        const t = porId(id);
+        if (!t) throw new ErrorApi(404, 'El trabajo no existe (puede que se haya borrado)');
+        if (!mId[2] && m === 'GET') return copia(t);
+        if (mId[2] && m === 'POST') { exigir(s, 'tecnico'); return cambiarEstado(id, s.nombre, b); }
+        if (!mId[2] && m === 'PUT') {
+          exigir(s, 'responsable');
+          const antes = t.estado;
+          const c = { ...t };
+          if (b.ubicacion !== undefined) c.ubicacion = texto(b.ubicacion, 200) || t.ubicacion;
+          if (b.descripcion !== undefined) c.descripcion = texto(b.descripcion) || t.descripcion;
+          if (b.tipologia !== undefined) c.tipologia = CONFIG.tipologias.includes(b.tipologia) ? b.tipologia : null;
+          if (b.observaciones !== undefined) c.observaciones = texto(b.observaciones) || null;
+          if (b.turno !== undefined) c.turno = texto(b.turno, 40) || null;
+          if (b.tecnico !== undefined) c.tecnico = CONFIG.tecnicos.includes(b.tecnico) ? b.tecnico : null;
+          if (b.tecnico2 !== undefined) c.tecnico2 = CONFIG.tecnicos.includes(b.tecnico2) && b.tecnico2 !== c.tecnico ? b.tecnico2 : null;
+          if (b.estado !== undefined && ESTADOS.includes(b.estado)) c.estado = b.estado;
+          const ya = ahora();
+          if (c.estado === 'Pendiente') Object.assign(c, { tecnico: null, tecnico2: null, aceptado_en: null, hora_inicio: null, hora_fin: null });
+          else {
+            if (!c.tecnico) throw new ErrorApi(400, `Para poner el estado "${c.estado}" hay que elegir un técnico`);
+            if (!c.aceptado_en) c.aceptado_en = ya;
+            if (c.estado === 'Aprobado') { c.hora_inicio = null; c.hora_fin = null; }
+            if (c.estado === 'En progreso') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; }
+            if (c.estado === 'Completado') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = c.hora_fin || ya; }
+          }
+          c.actualizado_en = ya;
+          Object.assign(t, c);
+          if (t.estado === 'Pendiente' && antes !== 'Pendiente') { ultimoAviso.set(id, Date.now()); evento('nuevo', t); } else evento('actualizado', t);
+          return copia(t);
+        }
+        if (!mId[2] && m === 'DELETE') {
+          exigir(s, 'responsable');
+          datos.trabajos = datos.trabajos.filter((x) => x.id !== id);
+          difundir({ tipo: 'eliminado', id });
+          cambio();
+          return { ok: true };
+        }
+      }
+      throw new ErrorApi(404, 'Ruta no encontrada');
+    }
+
+    function filasCsv(desde, hasta) {
+      const f = (x) => { if (!x) return ''; const [a, m, d] = x.split('-'); return `${d}/${m}/${a}`; };
+      const h = (x) => (x ? x.slice(11, 16) : '');
+      const filas = datos.trabajos.filter((t) => t.fecha >= desde && t.fecha <= hasta).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id));
+      return [['Fecha', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Hora inicio', 'Hora final', 'Estado', 'Tipología', 'Observaciones']]
+        .concat(filas.map((t) => [f(t.fecha), t.turno, [t.tecnico, t.tecnico2].filter(Boolean).join('/'), t.ubicacion, t.descripcion, h(t.hora_inicio), h(t.hora_fin), t.estado, t.tipologia, t.observaciones].map((v) => (v == null ? '' : String(v)))));
+    }
+    function exportarCsv(desde, hasta) {
+      const celda = (s) => (/[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+      return filasCsv(desde, hasta).map((f) => f.map(celda).join(';')).join('\n');
+    }
+
+    // ---------------------------------------------------------- Lo que usan las páginas
+    const sesionTecnico = {};
+    const appsConectadas = {};
+    return {
+      CONFIG,
+      WS,
+      fetch(url, init = {}) {
+        const u = new URL(url, 'http://demo');
+        const auth = (init.headers && (init.headers.Authorization || init.headers.authorization)) || '';
+        const token = auth.startsWith('Bearer ') ? auth.slice(7) : u.searchParams.get('token') || '';
+        let cuerpo = {};
+        try { if (init.body) cuerpo = JSON.parse(init.body); } catch { /* */ }
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            let status = 200, out;
+            try { out = api((init.method || 'GET').toUpperCase(), u.pathname, u.searchParams, cuerpo, token); }
+            catch (e) { status = e.status || 500; out = { error: e.message }; }
+            resolve({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(out)) });
+          }, 60);
+        });
+      },
+      exportarCsv,
+      filasCsv,
+      trabajos: () => datos.trabajos.map(copia),
+      conectados,
+      alCambiar(f) { oyentes.push(f); },
+      crearTrabajoComoJoaquin(b) { return crearTrabajo(b, 'Joaquín'); },
+      /** Hace una acción como si la hiciera ese técnico desde su móvil */
+      comoTecnico(nombre, id, estado) { return cambiarEstado(id, nombre, { estado }); },
+      /** Simula que ese técnico tiene (o no) la app con sesión iniciada */
+      appConectada(nombre, si) {
+        if (si && !appsConectadas[nombre]) {
+          sesionTecnico[nombre] = sesionTecnico[nombre] || crearSesion('tecnico', nombre);
+          appsConectadas[nombre] = new WS(`/ws?cliente=servicio&token=${sesionTecnico[nombre]}`);
+        } else if (!si && appsConectadas[nombre]) {
+          appsConectadas[nombre].close();
+          delete appsConectadas[nombre];
+        }
+      },
+      reiniciar() { try { Almacen.removeItem(clave); } catch { /* */ } location.reload(); },
+    };
+  };
+})();

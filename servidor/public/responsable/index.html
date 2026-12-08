@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partes de Mantenimiento · Responsable</title>
+<link rel="stylesheet" href="/estilos.css">
+<link rel="icon" href="/icono.png">
+<style>
+  .contenedor { max-width: 1400px; margin: 0 auto; padding: 16px; }
+  .barra { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 14px; }
+  .barra .campo { margin: 0; }
+  .barra .campo select, .barra .campo input { min-width: 140px; }
+  .espacio { flex: 1; }
+  .resumen { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .caja { background: #fff; border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px 16px; min-width: 130px; cursor: pointer; }
+  .caja .n { font-size: 26px; font-weight: 700; }
+  .caja .t { font-size: 13px; color: var(--gris); }
+  .caja.sel { outline: 2px solid var(--azul); }
+  .conectados { background: #fff; border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px 14px; margin-bottom: 14px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 14px; }
+  .conectados b { margin-right: 4px; }
+  .punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #bbb; margin-right: 5px; vertical-align: middle; }
+  .punto.si { background: #2ecc71; }
+  .punto.web { background: #f1c40f; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: var(--radio); overflow: hidden; border: 1px solid var(--borde); }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #eef0f3; font-size: 14px; vertical-align: top; }
+  th { background: #f8f9fb; font-size: 12px; text-transform: uppercase; color: var(--gris); letter-spacing: .03em; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #f5f9ff; }
+  tr.nuevo-resaltado { animation: resaltar 3s; }
+  @keyframes resaltar { from { background: #fff3b0; } to { background: transparent; } }
+  td.desc { max-width: 380px; }
+  .modal-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-start; justify-content: center; z-index: 50; overflow: auto; padding: 5vh 12px; }
+  .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 560px; padding: 22px 24px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  .modal h2 { margin: 0 0 16px; color: var(--azul); }
+  .modal .botones { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .info-tiempos { font-size: 13px; color: var(--gris); background: var(--fondo); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; }
+  .pie { color: var(--gris); font-size: 13px; margin-top: 18px; }
+</style>
+</head>
+<body>
+
+<!-- ===== Login ===== -->
+<section id="v-login" class="oculto">
+  <div class="login">
+    <h1>Partes de Mantenimiento</h1>
+    <p>Acceso del responsable</p>
+    <div id="login-error" class="error oculto"></div>
+    <div class="campo">
+      <label for="login-nombre">Responsable</label>
+      <select id="login-nombre"></select>
+    </div>
+    <div class="campo">
+      <label for="login-pin">PIN</label>
+      <input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password">
+    </div>
+    <button id="login-entrar" class="btn btn-primario btn-grande">Entrar</button>
+    <p style="margin-top:18px;font-size:13px">¿Eres técnico? Usa la app del móvil o entra en <a href="/app/">/app</a>.</p>
+  </div>
+</section>
+
+<!-- ===== Principal ===== -->
+<section id="v-main" class="oculto">
+  <header class="cabecera">
+    <h1 id="titulo">Partes de Mantenimiento</h1>
+    <span id="conexion" class="conexion">●</span>
+    <span class="quien" id="quien"></span>
+    <button id="btn-salir" class="btn-cab">Cerrar sesión</button>
+  </header>
+
+  <div class="contenedor">
+    <div class="conectados" id="conectados"></div>
+
+    <div class="barra">
+      <button id="btn-nuevo" class="btn btn-primario" style="padding:12px 20px;font-size:16px">+ Crear nuevo trabajo</button>
+      <div class="espacio"></div>
+      <div class="campo">
+        <label for="f-periodo">Periodo</label>
+        <select id="f-periodo">
+          <option value="hoy">Hoy (+ los abiertos)</option>
+          <option value="7">Últimos 7 días</option>
+          <option value="30">Últimos 30 días</option>
+          <option value="mes">Este mes</option>
+          <option value="rango">Elegir fechas…</option>
+        </select>
+      </div>
+      <div class="campo oculto" id="c-desde"><label for="f-desde">Desde</label><input type="date" id="f-desde"></div>
+      <div class="campo oculto" id="c-hasta"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta"></div>
+      <div class="campo">
+        <label for="f-tecnico">Técnico</label>
+        <select id="f-tecnico"><option value="">Todos</option></select>
+      </div>
+      <button id="btn-exportar" class="btn" title="Descarga los trabajos del periodo en un archivo que abre Excel">⬇ Exportar a Excel</button>
+    </div>
+
+    <div class="resumen" id="resumen"></div>
+
+    <table>
+      <thead>
+        <tr><th>#</th><th>Fecha</th><th>Turno</th><th>Ubicación</th><th>Descripción</th><th>Tipología</th><th>Técnico</th><th>Estado</th><th>Inicio</th><th>Fin</th><th>Duración</th></tr>
+      </thead>
+      <tbody id="tabla"></tbody>
+    </table>
+    <div id="vacio" class="vacio oculto">No hay trabajos en este periodo.</div>
+    <div class="pie" id="pie"></div>
+  </div>
+</section>
+
+<!-- ===== Modal ===== -->
+<div id="modal" class="modal-fondo oculto"><div class="modal" id="modal-contenido"></div></div>
+
+<script src="/comun.js"></script>
+<script src="responsable.js"></script>
+</body>
+</html>

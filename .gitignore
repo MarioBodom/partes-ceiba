@@ -1,0 +1,23 @@
+# --- Datos y secretos: NUNCA a GitHub ---
+servidor/datos/
+servidor/config.json
+android/firma/
+*.jks
+*.keystore
+firma.properties
+
+# --- Archivos grandes o que se generan solos ---
+servidor/node/
+*.zip
+android/build-manual/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/*.iml
+android/captures/
+.DS_Store
+Thumbs.db
+vista-previa/out/

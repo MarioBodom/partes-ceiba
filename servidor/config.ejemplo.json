@@ -1,0 +1,16 @@
+{
+  "puerto": 8085,
+  "nombreHotel": "Hotel Ceiba",
+  "departamento": "Mantenimiento",
+  "pinResponsable": "1234",
+  "codigoTecnicos": "mant2026",
+  "responsables": ["Joaquín"],
+  "tecnicos": ["Lamine", "Lionel", "Eusebio", "Nelson", "Sene", "Maiuca"],
+  "tipologias": ["Electricidad", "Fontanería", "Carpintería", "Pintura", "Albañilería", "Varios"],
+  "turnos": [
+    { "nombre": "Mañana", "desde": "07:00" },
+    { "nombre": "Tarde", "desde": "15:00" },
+    { "nombre": "Noche", "desde": "23:00" }
+  ],
+  "recordatorioMinutos": 10
+}
