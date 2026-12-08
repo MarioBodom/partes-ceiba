@@ -1,10 +1,5 @@
-# --- Datos y secretos: NUNCA a GitHub ---
+# --- Datos del servidor (base de datos y copias): solo viven en el servidor ---
 servidor/datos/
-servidor/config.json
-android/firma/
-*.jks
-*.keystore
-firma.properties
 
 # --- Archivos grandes o que se generan solos ---
 servidor/node/

@@ -22,7 +22,6 @@ if (-not $nodeOk) {
 }
 Write-Host "Node.js: $node ($(& $node -v))"
 $srv  = Join-Path $dir 'server.js'
-if (-not (Test-Path (Join-Path $dir 'config.json'))) { Copy-Item (Join-Path $dir 'config.ejemplo.json') (Join-Path $dir 'config.json') }
 $conf = Get-Content (Join-Path $dir 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $puerto = [int]$conf.puerto
 $tarea = 'PartesCeiba'

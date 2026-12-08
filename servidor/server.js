@@ -33,8 +33,6 @@ const PUBLIC = path.join(BASE, 'public');
 
 // ---------------------------------------------------------------- Configuración
 function leerConfig() {
-  // La primera vez se crea config.json a partir de config.ejemplo.json (config.json no se sube a GitHub)
-  if (!fs.existsSync(CONFIG_PATH)) fs.copyFileSync(path.join(BASE, 'config.ejemplo.json'), CONFIG_PATH);
   const txt = fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^﻿/, '');
   const c = JSON.parse(txt);
   c.puerto = Number(process.env.PUERTO || c.puerto || 8085);

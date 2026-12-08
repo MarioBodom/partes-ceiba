@@ -13,7 +13,7 @@ Proyecto estándar de Android Studio (Gradle). Ábrelo con *File > Open > carpet
 
 ## Firma
 
-La firma está en `firma/partes-ceiba.jks` con `firma/firma.properties` (contraseñas). Esa carpeta **no se sube a GitHub**: cópiala aquí a mano. Si falta, Android Studio firma con su clave de pruebas y ese APK no se puede instalar encima del que ya tienen los técnicos (habría que desinstalar primero).
+La firma está en `firma/partes-ceiba.jks` con `firma/firma.properties` (contraseñas). Está en el repositorio (privado) como copia de seguridad. Si faltara, Android Studio firmaría con su clave de pruebas y ese APK no se podría instalar encima del que ya tienen los técnicos.
 
 ## Nueva versión
 

@@ -5,8 +5,8 @@ plugins {
 }
 
 // Firma de la app: android/firma/partes-ceiba.jks (+ firma.properties con las contraseñas).
-// La carpeta "firma" NO se sube a GitHub. Sin ella, Android Studio firma con su clave de pruebas
-// y esa versión no se puede instalar encima de la que ya tienen los técnicos.
+// Sin ella, Android Studio firma con su clave de pruebas y esa versión no se puede instalar
+// encima de la que ya tienen los técnicos.
 val carpetaFirma = rootProject.file("firma")
 val almacen = File(carpetaFirma, "partes-ceiba.jks")
 val propsFirma = Properties().apply {
