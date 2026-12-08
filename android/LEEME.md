@@ -26,3 +26,5 @@ La firma está en `firma/partes-ceiba.jks` con `firma/firma.properties` (contras
 `compilar.sh` compila con aapt2 + dx + apksigner (`apt install aapt zipalign apksigner dalvik-exchange`) y un `android.jar` de API 34:
 
     ANDROID_JAR=/ruta/android-34.jar ./compilar.sh
+
+- Android Studio Rabbit 3: al abrir el proyecto, elegir "Use JVM 21" (Gradle 8.11.1 no funciona con Java 25).
