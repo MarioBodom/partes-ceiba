@@ -1,0 +1,36 @@
+# Comprueba que la app de iPhone compila (sin firmar). Se lanza sola en los Pull Request que
+# tocan ios/ y se puede lanzar a mano. Usa minutos de macOS de GitHub (unos 5-8 min por vez).
+name: iPhone - comprobar que compila
+
+on:
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios-*.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-comprobar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Compilar variante normal (avisos por Apple)
+        working-directory: ios
+        run: |
+          xcodegen generate --spec project.yml
+          xcodebuild -project PartesCeiba.xcodeproj -scheme PartesCeiba -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build > xcodebuild.log 2>&1 || { grep -E "error:" xcodebuild.log | head -n 60 || true; tail -n 40 xcodebuild.log; exit 1; }
+          tail -n 5 xcodebuild.log
+      - name: Compilar variante con avisos por WiFi local
+        working-directory: ios
+        run: |
+          rm -rf PartesCeiba.xcodeproj
+          xcodegen generate --spec project-pushlocal.yml
+          xcodebuild -project PartesCeiba.xcodeproj -scheme PartesCeiba -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build > xcodebuild.log 2>&1 || { grep -E "error:" xcodebuild.log | head -n 60 || true; tail -n 40 xcodebuild.log; exit 1; }
+          tail -n 5 xcodebuild.log

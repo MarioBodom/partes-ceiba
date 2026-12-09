@@ -1,9 +1,9 @@
-/* Web de los técnicos. Funciona en el navegador y dentro de la app Android (window.AndroidApp). */
+/* Web de los técnicos. Funciona en el navegador y dentro de las apps Android (window.AndroidApp) e iPhone (window.PartesIOS). */
 'use strict';
 
 const $ = (s) => document.querySelector(s);
 const C = Comun;
-const nativo = window.AndroidApp || null; // puente con la app Android (si existe)
+const nativo = window.AndroidApp || window.PartesIOS || null; // puente con la app nativa (si existe)
 
 let config = null;
 let pestana = 'pendientes';
@@ -120,8 +120,8 @@ function pintarAvisosApp() {
   let html = '';
   if (!nativo) {
     html = `<div class="aviso"><b>Estás usando el navegador.</b> Aquí solo verás los trabajos mientras tengas esta página abierta.
-      Para recibir avisos con el móvil bloqueado, instala la app Android.
-      <br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="/descargar/">Descargar la app</a></div>`;
+      Para recibir avisos con el móvil bloqueado, instala la app${/iPhone|iPad/.test(navigator.userAgent) ? ' de iPhone (pídesela al responsable)' : ' Android'}.
+      ${/iPhone|iPad/.test(navigator.userAgent) ? '' : '<br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="/descargar/">Descargar la app</a>'}</div>`;
   } else {
     try {
       if (!nativo.notificacionesPermitidas()) {
