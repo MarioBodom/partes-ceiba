@@ -5,9 +5,10 @@
  * - Sirve la web del responsable (/responsable) y la de los técnicos (/app)
  * - API REST en /api/...
  * - WebSocket en /ws para avisos en tiempo real (la app Android se conecta aquí)
+ * - Avisos a iPhone por Apple (APNs, ver apns.js): lo único que sale a Internet, y es opcional
  * - Base de datos SQLite en ./datos/partes.db (copia de seguridad diaria en ./datos/copias)
  *
- * Solo funciona dentro de la red del hotel. No usa servicios de Internet.
+ * Solo funciona dentro de la red del hotel.
  */
 
 const http = require('http');
@@ -124,6 +125,12 @@ db.exec(`
     nombre    TEXT NOT NULL,
     creado_en TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS dispositivos_ios (
+    apns           TEXT PRIMARY KEY,   -- token de avisos que Apple da a cada iPhone
+    sesion         TEXT NOT NULL,      -- sesión del técnico en ese iPhone
+    nombre         TEXT NOT NULL,
+    actualizado_en TEXT NOT NULL
+  );
 `);
 
 const q = {
@@ -147,7 +154,27 @@ const q = {
   sesion: db.prepare('SELECT * FROM sesiones WHERE token = ?'),
   crearSesion: db.prepare('INSERT INTO sesiones (token, rol, nombre, creado_en) VALUES (?, ?, ?, ?)'),
   borrarSesion: db.prepare('DELETE FROM sesiones WHERE token = ?'),
+  guardarIphone: db.prepare(`INSERT INTO dispositivos_ios (apns, sesion, nombre, actualizado_en) VALUES (?, ?, ?, ?)
+     ON CONFLICT(apns) DO UPDATE SET sesion = excluded.sesion, nombre = excluded.nombre, actualizado_en = excluded.actualizado_en`),
+  borrarIphone: db.prepare('DELETE FROM dispositivos_ios WHERE apns = ?'),
+  borrarIphonesDeSesion: db.prepare('DELETE FROM dispositivos_ios WHERE sesion = ?'),
+  iphonesTecnicos: db.prepare(`SELECT d.apns, d.sesion, d.nombre FROM dispositivos_ios d
+     JOIN sesiones s ON s.token = d.sesion WHERE s.rol = 'tecnico'`),
 };
+
+// ---------------------------------------------------------------- Avisos a iPhone (APNs)
+const apns = require('./apns').crear(config.apns, BASE, log);
+function iphonesConAvisos() {
+  return apns.activo ? q.iphonesTecnicos.all() : [];
+}
+/** Avisa a los iPhone de los técnicos, salvo a los que ya tienen avisos por la red local (Local Push). */
+function avisarIphones(trabajo, recordatorio) {
+  if (!apns.activo) return;
+  const conRedLocal = new Set();
+  for (const c of clientes) if (c.cliente === 'servicio') conRedLocal.add(c.token);
+  const lista = iphonesConAvisos().filter((d) => !conRedLocal.has(d.sesion)).map((d) => d.apns);
+  apns.avisarTrabajo(lista, trabajo, recordatorio, (malo) => q.borrarIphone.run(malo)).catch((e) => log('APNs:', e.message));
+}
 
 const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'Completado'];
 
@@ -177,7 +204,7 @@ function difundir(msg, filtro = () => true) {
   for (const c of clientes) if (filtro(c)) enviar(c.ws, msg);
 }
 function tecnicosConectados() {
-  const conAvisos = new Set();
+  const conAvisos = new Set(iphonesConAvisos().map((d) => d.nombre)); // iPhone con avisos de Apple
   const enWeb = new Set();
   for (const c of clientes) {
     if (c.sesion.rol !== 'tecnico') continue;
@@ -196,6 +223,7 @@ function avisarConectados() {
 
 function eventoTrabajo(tipo, trabajo) {
   difundir({ tipo, trabajo });
+  if (tipo === 'nuevo') avisarIphones(trabajo, false);
 }
 
 // Recordatorio: vuelve a avisar de los trabajos que siguen pendientes
@@ -209,6 +237,7 @@ function revisarRecordatorios() {
     if (ultimo <= limite) {
       ultimoAviso.set(t.id, Date.now());
       difundir({ tipo: 'recordatorio', trabajo: t }, (c) => c.sesion.rol === 'tecnico');
+      avisarIphones(t, true);
       log(`Recordatorio enviado: trabajo #${t.id} sigue pendiente`);
     }
   }
@@ -349,6 +378,7 @@ async function api(req, res, url) {
       estados: ESTADOS,
       turnos: config.turnos.map((t) => t.nombre),
       codigoTecnicos: !!config.codigoTecnicos,
+      iosWifi: Array.isArray(config.iosWifi) ? config.iosWifi : [],
       servidor: ipsLocales().map((ip) => `http://${ip}:${config.puerto}`),
     });
   }
@@ -379,6 +409,7 @@ async function api(req, res, url) {
     const token = tokenDe(req, url);
     if (sesion) {
       q.borrarSesion.run(token);
+      q.borrarIphonesDeSesion.run(token);
       log(`Cierre de sesión: ${sesion.nombre} (${sesion.rol})`);
       for (const c of [...clientes]) {
         if (c.token === token) {
@@ -388,6 +419,18 @@ async function api(req, res, url) {
       }
     }
     return responder(res, 200, { ok: true });
+  }
+
+  // La app de iPhone registra aquí el token de avisos que le da Apple
+  if (ruta === '/api/ios/dispositivo' && m === 'POST') {
+    exigir(sesion, 'tecnico');
+    const b = await leerCuerpo(req);
+    const token = texto(b.apns, 200).toLowerCase();
+    if (!/^[0-9a-f]{32,200}$/.test(token)) throw new ErrorApi(400, 'Token de avisos no válido');
+    q.guardarIphone.run(token, tokenDe(req, url), sesion.nombre, ahora());
+    log(`iPhone registrado para avisos: ${sesion.nombre}`);
+    avisarConectados();
+    return responder(res, 200, { ok: true, apns: apns.activo });
   }
 
   if (ruta === '/api/sesion' && m === 'GET') {
@@ -651,8 +694,10 @@ servidor.listen(config.puerto, '0.0.0.0', () => {
   console.log(`   Web del responsable:  http://localhost:${config.puerto}/responsable/`);
   for (const ip of ips) console.log(`   Desde otros equipos:  http://${ip}:${config.puerto}/responsable/`);
   console.log('');
-  console.log('   Dirección del servidor para la app Android:');
+  console.log('   Dirección del servidor para la app (Android e iPhone):');
   for (const ip of ips) console.log(`        ${ip}:${config.puerto}`);
+  console.log('');
+  console.log(apns.activo ? '   Avisos a iPhone (Apple): activados' : `   Avisos a iPhone (Apple): no activos, ${apns.motivo}`);
   console.log('');
   console.log('   No cierres esta ventana (o instálalo como tarea de inicio).');
   console.log('  =====================================================');

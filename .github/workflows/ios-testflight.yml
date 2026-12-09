@@ -1,0 +1,92 @@
+# Compila la app de iPhone en un Mac de GitHub, la firma con la cuenta de Apple de Joaquín
+# y la sube a TestFlight. Se lanza a mano: GitHub > Actions > "iPhone - subir a TestFlight" > Run workflow.
+# Necesita estos secretos (GitHub > Settings > Secrets and variables > Actions), ver ios/LEEME.md:
+#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8
+name: iPhone - subir a TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      variante:
+        description: 'Avisos: "normal" (por Apple) o "pushlocal" (Apple + WiFi del hotel; solo con el permiso de Apple concedido)'
+        type: choice
+        options: [normal, pushlocal]
+        default: normal
+      firmar_al_compilar:
+        description: 'Firmar ya al compilar (solo si la subida falla por los avisos y hay algún iPhone registrado en la cuenta)'
+        type: boolean
+        default: false
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      EQUIPO_APPLE: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar secretos
+        run: |
+          for v in EQUIPO_APPLE ASC_KEY_ID ASC_ISSUER_ID; do
+            if [ -z "${!v}" ]; then echo "::error::Falta un secreto ($v). Mira ios/LEEME.md"; exit 1; fi
+          done
+
+      - name: Preparar clave de la API de Apple
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_P8" ]; then echo "::error::Falta el secreto ASC_KEY_P8. Mira ios/LEEME.md"; exit 1; fi
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "CLAVE_API=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Generar proyecto Xcode
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          if [ "${{ inputs.variante }}" = "pushlocal" ]; then xcodegen generate --spec project-pushlocal.yml; else xcodegen generate --spec project.yml; fi
+
+      - name: Compilar (archive)
+        working-directory: ios
+        run: |
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$CLAVE_API" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          if [ "${{ inputs.firmar_al_compilar }}" = "true" ]; then
+            FIRMA=("${AUTH[@]}")
+          else
+            # Sin firmar aquí: se firma al exportar (así no hace falta tener ningún iPhone registrado)
+            FIRMA=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=)
+          fi
+          xcodebuild -project PartesCeiba.xcodeproj -scheme PartesCeiba -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/PartesCeiba.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} "${FIRMA[@]}" archive > xcodebuild.log 2>&1 || { grep -E "error:" xcodebuild.log | head -n 60 || true; tail -n 40 xcodebuild.log; exit 1; }
+          tail -n 5 xcodebuild.log
+
+      - name: Firmar y comprobar permisos de avisos
+        working-directory: ios
+        run: |
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$CLAVE_API" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          sed -e "s/DESTINO/export/" -e "s/EQUIPO/$EQUIPO_APPLE/" exportar.plist > build/exportar.plist
+          xcodebuild -exportArchive -archivePath build/PartesCeiba.xcarchive -exportOptionsPlist build/exportar.plist \
+            -exportPath build/ipa "${AUTH[@]}" > xcodebuild.log 2>&1 || { grep -E "error:" xcodebuild.log | head -n 60 || true; tail -n 40 xcodebuild.log; exit 1; }
+          tail -n 5 xcodebuild.log
+          cd build && rm -rf comprobar && mkdir comprobar && cd comprobar && unzip -q ../ipa/*.ipa
+          codesign -d --entitlements - --xml Payload/PartesCeiba.app > permisos.plist 2>/dev/null
+          plutil -p permisos.plist
+          grep -q "aps-environment" permisos.plist || { echo "::error::La app firmada no lleva el permiso de avisos (aps-environment). Vuelve a lanzar con 'Firmar ya al compilar' marcado (ver ios/LEEME.md)."; exit 1; }
+
+      - name: Subir a TestFlight
+        working-directory: ios
+        run: |
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$CLAVE_API" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          sed -e "s/DESTINO/upload/" -e "s/EQUIPO/$EQUIPO_APPLE/" exportar.plist > build/subir.plist
+          xcodebuild -exportArchive -archivePath build/PartesCeiba.xcarchive -exportOptionsPlist build/subir.plist \
+            -exportPath build/subida "${AUTH[@]}" > xcodebuild.log 2>&1 || { grep -E "error:" xcodebuild.log | head -n 60 || true; tail -n 40 xcodebuild.log; exit 1; }
+          tail -n 5 xcodebuild.log
+          echo "### Subida a TestFlight: versión ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Apple tarda unos 10-30 minutos en procesarla. Luego aparece en la app TestFlight de los iPhone del grupo de pruebas." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Borrar la clave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

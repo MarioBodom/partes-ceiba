@@ -16,3 +16,14 @@ android/captures/
 .DS_Store
 Thumbs.db
 vista-previa/out/
+
+# --- iOS: el proyecto Xcode se genera con XcodeGen a partir de ios/project.yml ---
+ios/*.xcodeproj/
+ios/PartesCeiba/Info.plist
+ios/PartesCeiba/PartesCeiba.entitlements
+ios/AvisosWifi/Info.plist
+ios/AvisosWifi/AvisosWifi.entitlements
+ios/build/
+
+# --- Clave de avisos de Apple (APNs): solo en el servidor, ver ios/LEEME.md ---
+servidor/apns/

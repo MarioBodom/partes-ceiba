@@ -1,0 +1,93 @@
+# Variante CON avisos por la WiFi del hotel (Local Push Connectivity), además de los de Apple.
+# Solo se puede firmar cuando Apple haya concedido a la cuenta el permiso "Local Push Connectivity"
+# (ver ios/LEEME.md). Mantener igual que project.yml salvo lo marcado con "PUSH LOCAL".
+name: PartesCeiba
+options:
+  bundleIdPrefix: com.ceiba
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ${EQUIPO_APPLE}
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  PartesCeiba:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+      - path: PartesCeiba
+        excludes:
+          - "*.entitlements"
+          - Info.plist
+    dependencies:
+      - target: AvisosWifi              # PUSH LOCAL
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ceiba.partes
+        PRODUCT_NAME: PartesCeiba
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) PUSH_LOCAL   # PUSH LOCAL
+    entitlements:
+      path: PartesCeiba/PartesCeiba.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.usernotifications.time-sensitive: true
+        com.apple.developer.networking.networkextension: [app-push-provider]   # PUSH LOCAL
+        com.apple.security.application-groups: [group.com.ceiba.partes]        # PUSH LOCAL
+    info:
+      path: PartesCeiba/Info.plist
+      properties:
+        CFBundleDisplayName: Partes Ceiba
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIViewControllerBasedStatusBarAppearance: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: La app se conecta al servidor de partes del hotel, que está en la red local.
+
+  # PUSH LOCAL: extensión que iOS mantiene conectada al servidor mientras el iPhone está en la WiFi del hotel
+  AvisosWifi:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AvisosWifi
+        excludes:
+          - "*.entitlements"
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ceiba.partes.avisoswifi
+        PRODUCT_NAME: AvisosWifi
+    entitlements:
+      path: AvisosWifi/AvisosWifi.entitlements
+      properties:
+        com.apple.developer.networking.networkextension: [app-push-provider]
+        com.apple.security.application-groups: [group.com.ceiba.partes]
+    info:
+      path: AvisosWifi/Info.plist
+      properties:
+        CFBundleDisplayName: Avisos WiFi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.app-push
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).AvisosWifi

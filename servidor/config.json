@@ -12,5 +12,14 @@
     { "nombre": "Tarde", "desde": "15:00" },
     { "nombre": "Noche", "desde": "23:00" }
   ],
-  "recordatorioMinutos": 10
+  "recordatorioMinutos": 10,
+  "apns": {
+    "activo": false,
+    "teamId": "",
+    "keyId": "",
+    "bundleId": "com.ceiba.partes",
+    "fichero": "apns/AuthKey.p8",
+    "entorno": "produccion"
+  },
+  "iosWifi": []
 }
