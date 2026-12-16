@@ -160,17 +160,17 @@ function pintar() {
   const lista = filtroEstado ? trabajos.filter((t) => t.estado === filtroEstado) : trabajos;
   $('#tabla').innerHTML = lista.map((t) => `
     <tr data-id="${t.id}" class="${resaltar.has(t.id) ? 'nuevo-resaltado' : ''}">
-      <td>${t.id}</td>
-      <td>${C.fecha(t.fecha)}<br><small style="color:var(--gris)">${C.hora(t.creado_en)}</small></td>
-      <td>${C.esc(t.turno || '')}</td>
-      <td><b>${C.esc(t.ubicacion)}</b></td>
-      <td class="desc">${C.esc(t.descripcion)}${t.observaciones ? `<br><small style="color:var(--gris)">Obs.: ${C.esc(t.observaciones)}</small>` : ''}</td>
-      <td>${C.esc(t.tipologia || '')}</td>
-      <td>${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' / '))}</td>
-      <td><span class="${C.claseEstado(t.estado)}">${C.esc(t.estado)}</span></td>
-      <td>${C.hora(t.hora_inicio)}</td>
-      <td>${C.hora(t.hora_fin)}</td>
-      <td>${C.duracion(t.hora_inicio, t.hora_fin)}</td>
+      <td class="c-id">${t.id}</td>
+      <td data-l="Fecha">${C.fecha(t.fecha)}<br><small style="color:var(--gris)">${C.hora(t.creado_en)}</small></td>
+      <td data-l="Turno">${C.esc(t.turno || '')}</td>
+      <td class="c-ubic"><b>${C.esc(t.ubicacion)}</b></td>
+      <td class="desc" data-l="Descripción">${C.esc(t.descripcion)}${t.observaciones ? `<br><small style="color:var(--gris)">Obs.: ${C.esc(t.observaciones)}</small>` : ''}</td>
+      <td data-l="Tipología">${C.esc(t.tipologia || '')}</td>
+      <td data-l="Técnico">${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' / '))}</td>
+      <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(t.estado)}</span></td>
+      <td data-l="Inicio">${C.hora(t.hora_inicio)}</td>
+      <td data-l="Fin">${C.hora(t.hora_fin)}</td>
+      <td data-l="Duración">${C.duracion(t.hora_inicio, t.hora_fin)}</td>
     </tr>`).join('');
   resaltar = new Set();
   $('#vacio').classList.toggle('oculto', lista.length > 0);
