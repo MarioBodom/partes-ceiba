@@ -3,9 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f4e79">
 <title>Partes de Mantenimiento · Responsable</title>
 <link rel="stylesheet" href="/estilos.css">
 <link rel="icon" href="/icono.png">
+<link rel="manifest" href="/manifest-responsable.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Partes Resp.">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   .contenedor { max-width: 1400px; margin: 0 auto; padding: 16px; }
   .barra { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 14px; }
@@ -37,6 +44,32 @@
   .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
   .info-tiempos { font-size: 13px; color: var(--gris); background: var(--fondo); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; }
   .pie { color: var(--gris); font-size: 13px; margin-top: 18px; }
+  /* Móvil (iPhone/Android): la tabla se ve como tarjetas */
+  @media (max-width: 700px) {
+    .contenedor { padding: 10px; }
+    .cabecera h1 { font-size: 16px; }
+    .cabecera .quien { display: none; }
+    .barra .campo select, .barra .campo input { min-width: 0; }
+    .caja { min-width: 0; flex: 1 1 28%; padding: 8px 10px; }
+    .caja .n { font-size: 22px; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    table { background: none; border: 0; }
+    thead { display: none; }
+    tbody tr { background: #fff; border: 1px solid var(--borde); border-radius: var(--radio); margin-bottom: 10px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+    td { border: 0; padding: 2px 0; width: auto; font-size: 14px; }
+    td:empty { display: none; }
+    td.c-id { order: -3; color: var(--gris); }
+    td.c-ubic { order: -2; flex: 1; font-size: 16px; }
+    td.c-estado { order: -1; }
+    td.desc { max-width: none; width: 100%; }
+    td[data-l]:not(.desc)::before { content: attr(data-l) ": "; color: var(--gris); font-size: 12px; }
+    td[data-l] br { display: none; }
+    td[data-l] small { margin-left: 4px; }
+    td.desc br { display: block; }
+    .modal-fondo { padding: 10px 8px; }
+    .modal { padding: 16px; }
+    .dos { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>

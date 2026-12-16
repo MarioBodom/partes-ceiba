@@ -118,10 +118,16 @@ function entrar(s) {
 function pintarAvisosApp() {
   const cont = $('#avisos-app');
   let html = '';
-  if (!nativo) {
+  const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const enPantallaInicio = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (!nativo && esIOS) {
+    html = `<div class="aviso"><b>Versión web.</b> Los trabajos nuevos aparecen solos mientras tengas esta pantalla abierta,
+      pero <b>no llegan avisos con el iPhone bloqueado</b>: ábrela de vez en cuando para mirar.
+      ${enPantallaInicio ? '' : '<br>Para tenerla como una app: pulsa <b>Compartir</b> (el cuadrado con la flecha) y luego <b>«Añadir a pantalla de inicio»</b>.'}</div>`;
+  } else if (!nativo) {
     html = `<div class="aviso"><b>Estás usando el navegador.</b> Aquí solo verás los trabajos mientras tengas esta página abierta.
-      Para recibir avisos con el móvil bloqueado, instala la app${/iPhone|iPad/.test(navigator.userAgent) ? ' de iPhone (pídesela al responsable)' : ' Android'}.
-      ${/iPhone|iPad/.test(navigator.userAgent) ? '' : '<br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="/descargar/">Descargar la app</a>'}</div>`;
+      Para recibir avisos con el móvil bloqueado, instala la app Android.
+      <br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="/descargar/">Descargar la app</a></div>`;
   } else {
     try {
       if (!nativo.notificacionesPermitidas()) {
