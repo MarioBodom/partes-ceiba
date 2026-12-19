@@ -12,6 +12,8 @@
   --aprobado-bg: #fff6d6;
   --progreso: #1565c0;
   --progreso-bg: #e3f0ff;
+  --pausa: #a34700;
+  --pausa-bg: #fff0e0;
   --completado: #2e7d32;
   --completado-bg: #e6f4e7;
   --radio: 10px;
@@ -65,6 +67,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-primario { background: var(--azul); border-color: var(--azul); color: #fff; }
 .btn-verde { background: var(--completado); border-color: var(--completado); color: #fff; }
 .btn-azul { background: var(--progreso); border-color: var(--progreso); color: #fff; }
+.btn-naranja { background: var(--blanco); border-color: var(--pausa); color: var(--pausa); }
 .btn-rojo { background: var(--blanco); border-color: var(--pendiente); color: var(--pendiente); }
 .btn-grande { width: 100%; padding: 16px; font-size: 18px; border-radius: 12px; }
 
@@ -94,6 +97,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .estado-Pendiente { color: var(--pendiente); background: var(--pendiente-bg); }
 .estado-Aprobado { color: var(--aprobado); background: var(--aprobado-bg); }
 .estado-En-progreso { color: var(--progreso); background: var(--progreso-bg); }
+.estado-En-pausa { color: var(--pausa); background: var(--pausa-bg); }
 .estado-Completado { color: var(--completado); background: var(--completado-bg); }
 .chip { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--azul-claro); color: var(--azul); font-size: 12px; font-weight: 600; }
 

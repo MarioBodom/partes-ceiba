@@ -52,6 +52,7 @@ const Comun = (() => {
       ws.onmessage = (ev) => {
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.hora) horaServidor(msg.hora);
         alMensaje(msg);
       };
       ws.onclose = () => {
@@ -87,12 +88,29 @@ const Comun = (() => {
   }
   function hora(dt) { return dt ? dt.slice(11, 16) : ''; }
   function fechaHora(dt) { return dt ? `${fecha(dt)} ${hora(dt)}` : ''; }
-  function duracion(ini, fin) {
-    if (!ini || !fin) return '';
-    const ms = Date.parse(fin.replace(' ', 'T')) - Date.parse(ini.replace(' ', 'T'));
-    if (!(ms >= 0)) return '';
+  // Las horas las pone el servidor: se corrige la diferencia con el reloj de este aparato
+  const msDe = (dt) => Date.parse(String(dt).replace(' ', 'T'));
+  let desfase = 0;
+  function horaServidor(h) {
+    const v = msDe(h);
+    if (v) desfase = v - Date.now();
+  }
+  const ahoraServidor = () => Date.now() + desfase;
+  function textoMin(ms) {
+    if (ms == null || !(ms >= 0)) return '';
     const min = Math.round(ms / 60000);
     return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
+  }
+  function duracion(ini, fin) {
+    if (!ini || !fin) return '';
+    return textoMin(msDe(fin) - msDe(ini));
+  }
+  /** Tiempo trabajado y en pausa de un trabajo, en ms. Si no ha terminado, hasta ahora. */
+  function tiempos(t) {
+    if (!t.hora_inicio) return { trabajo: null, pausa: 0 };
+    const fin = t.hora_fin ? msDe(t.hora_fin) : ahoraServidor();
+    const pausa = (t.pausa_seg || 0) * 1000 + (t.pausado_en ? Math.max(0, fin - msDe(t.pausado_en)) : 0);
+    return { trabajo: Math.max(0, fin - msDe(t.hora_inicio) - pausa), pausa };
   }
   function claseEstado(e) { return 'estado estado-' + String(e).replace(/\s+/g, '-'); }
   function hoy() {
@@ -118,5 +136,5 @@ const Comun = (() => {
     toastT = setTimeout(() => el.classList.add('oculto'), ms);
   }
 
-  return { sesion, guardarSesion, api, tiempoReal, esc, fecha, hora, fechaHora, duracion, claseEstado, hoy, haceDias, toast };
+  return { sesion, guardarSesion, api, tiempoReal, esc, fecha, hora, fechaHora, duracion, tiempos, textoMin, horaServidor, claseEstado, hoy, haceDias, toast };
 })();

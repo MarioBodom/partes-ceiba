@@ -115,6 +115,9 @@ db.exec(`
     aceptado_en    TEXT,
     hora_inicio    TEXT,
     hora_fin       TEXT,
+    pausado_en     TEXT,                       -- inicio de la pausa actual (si está «En pausa»)
+    pausa_seg      INTEGER NOT NULL DEFAULT 0, -- segundos de las pausas ya terminadas
+    pausas         INTEGER NOT NULL DEFAULT 0, -- cuántas veces se ha pausado
     actualizado_en TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_trabajos_estado ON trabajos(estado);
@@ -149,6 +152,14 @@ db.exec(`
   );
 `);
 
+// Bases de datos de antes de las pausas: añadir las columnas nuevas
+{
+  const cols = new Set(db.prepare('PRAGMA table_info(trabajos)').all().map((c) => c.name));
+  if (!cols.has('pausado_en')) db.exec('ALTER TABLE trabajos ADD COLUMN pausado_en TEXT');
+  if (!cols.has('pausa_seg')) db.exec('ALTER TABLE trabajos ADD COLUMN pausa_seg INTEGER NOT NULL DEFAULT 0');
+  if (!cols.has('pausas')) db.exec('ALTER TABLE trabajos ADD COLUMN pausas INTEGER NOT NULL DEFAULT 0');
+}
+
 // Si se quita a un técnico de config.json, su sesión deja de valer (no puede seguir usando la app)
 {
   const marcas = config.tecnicos.map(() => '?').join(',');
@@ -164,8 +175,8 @@ const q = {
   borrar: db.prepare('DELETE FROM trabajos WHERE id = ?'),
   pendientes: db.prepare(`SELECT * FROM trabajos WHERE estado = 'Pendiente' ORDER BY id DESC`),
   mios: db.prepare(`SELECT * FROM trabajos
-     WHERE (tecnico = ? OR tecnico2 = ?) AND (estado IN ('Aprobado','En progreso') OR fecha >= ?)
-     ORDER BY CASE estado WHEN 'En progreso' THEN 0 WHEN 'Aprobado' THEN 1 ELSE 2 END, id DESC`),
+     WHERE (tecnico = ? OR tecnico2 = ?) AND (estado IN ('Aprobado','En progreso','En pausa') OR fecha >= ?)
+     ORDER BY CASE estado WHEN 'En progreso' THEN 0 WHEN 'En pausa' THEN 1 WHEN 'Aprobado' THEN 2 ELSE 3 END, id DESC`),
   aceptar: db.prepare(`UPDATE trabajos SET estado='Aprobado', tecnico=?, turno=?, aceptado_en=?, actualizado_en=?
      WHERE id = ? AND estado = 'Pendiente'`),
   iniciar: db.prepare(`UPDATE trabajos SET estado='En progreso', hora_inicio=?, actualizado_en=?
@@ -174,6 +185,14 @@ const q = {
      WHERE id = ? AND estado = 'En progreso' AND tecnico = ?`),
   liberar: db.prepare(`UPDATE trabajos SET estado='Pendiente', tecnico=NULL, tecnico2=NULL, aceptado_en=NULL, actualizado_en=?
      WHERE id = ? AND estado = 'Aprobado' AND tecnico = ?`),
+  pausar: db.prepare(`UPDATE trabajos SET estado='En pausa', pausado_en=?, pausas=pausas+1, actualizado_en=?
+     WHERE id = ? AND estado = 'En progreso' AND tecnico = ?`),
+  // Al reanudar se suma lo que ha durado la pausa
+  reanudar: db.prepare(`UPDATE trabajos SET estado='En progreso',
+     pausa_seg = pausa_seg + MAX(0, CAST(ROUND((julianday(?) - julianday(pausado_en)) * 86400) AS INTEGER)),
+     pausado_en=NULL, actualizado_en=?
+     WHERE id = ? AND estado = 'En pausa' AND tecnico = ?`),
+  enCursoDe: db.prepare(`SELECT id FROM trabajos WHERE tecnico = ? AND estado = 'En progreso' AND id <> ?`),
   sesion: db.prepare('SELECT * FROM sesiones WHERE token = ?'),
   crearSesion: db.prepare('INSERT INTO sesiones (token, rol, nombre, creado_en) VALUES (?, ?, ?, ?)'),
   borrarSesion: db.prepare('DELETE FROM sesiones WHERE token = ?'),
@@ -220,7 +239,21 @@ function avisarIphones(trabajo, recordatorio) {
   apns.avisarTrabajo(lista, trabajo, recordatorio, (malo) => q.borrarIphone.run(malo)).catch((e) => log('APNs:', e.message));
 }
 
-const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'Completado'];
+const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'En pausa', 'Completado'];
+
+// Segundos entre dos horas «YYYY-MM-DD HH:MM:SS» (hora local del servidor)
+const msDe = (dt) => Date.parse(dt.replace(' ', 'T'));
+function segundosEntre(a, b) {
+  const s = Math.round((msDe(b) - msDe(a)) / 1000);
+  return s > 0 ? s : 0;
+}
+/** Tiempo de trabajo y de pausa de un trabajo, en segundos (si no ha terminado, hasta ahora) */
+function tiempos(t, ya = ahora()) {
+  if (!t.hora_inicio) return { trabajo: null, pausa: 0 };
+  const fin = t.hora_fin || ya;
+  const pausa = (t.pausa_seg || 0) + (t.pausado_en ? segundosEntre(t.pausado_en, fin) : 0);
+  return { trabajo: Math.max(0, segundosEntre(t.hora_inicio, fin) - pausa), pausa };
+}
 
 // ---------------------------------------------------------------- Copias de seguridad
 function copiaDiaria() {
@@ -393,12 +426,17 @@ function exportarCsv(desde, hasta) {
   const filas = db
     .prepare('SELECT * FROM trabajos WHERE fecha >= ? AND fecha <= ? ORDER BY fecha, id')
     .all(desde, hasta);
-  const cab = ['Fecha', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Hora inicio', 'Hora final', 'Estado', 'Tipología', 'Observaciones'];
+  const cab = ['Fecha', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Hora inicio', 'Hora final', 'Estado', 'Tipología', 'Observaciones',
+    'Duración (min)', 'Pausas (min)'];
   const lineas = [cab.join(';')];
   for (const t of filas) {
     const tecnico = [t.tecnico, t.tecnico2].filter(Boolean).join('/');
+    // Duración = tiempo trabajado sin contar las pausas (solo de los trabajos terminados)
+    const tt = tiempos(t);
+    const duracion = t.hora_fin && tt.trabajo != null ? Math.round(tt.trabajo / 60) : '';
+    const pausas = t.hora_inicio && tt.pausa ? Math.round(tt.pausa / 60) : '';
     lineas.push(
-      [fechaEs(t.fecha), t.turno, tecnico, t.ubicacion, t.descripcion, hora(t.hora_inicio), hora(t.hora_fin), t.estado, t.tipologia, t.observaciones]
+      [fechaEs(t.fecha), t.turno, tecnico, t.ubicacion, t.descripcion, hora(t.hora_inicio), hora(t.hora_fin), t.estado, t.tipologia, t.observaciones, duracion, pausas]
         .map(csvCelda)
         .join(';')
     );
@@ -526,7 +564,7 @@ async function api(req, res, url) {
     if (estado) { cond.push('estado = ?'); args.push(estado); }
     if (tecnico) { cond.push('(tecnico = ? OR tecnico2 = ?)'); args.push(tecnico, tecnico); }
     const sql = `SELECT * FROM trabajos ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''}
-      ORDER BY CASE estado WHEN 'Pendiente' THEN 0 WHEN 'Aprobado' THEN 1 WHEN 'En progreso' THEN 2 ELSE 3 END, id DESC LIMIT 1000`;
+      ORDER BY CASE estado WHEN 'Pendiente' THEN 0 WHEN 'Aprobado' THEN 1 WHEN 'En progreso' THEN 2 WHEN 'En pausa' THEN 3 ELSE 4 END, id DESC LIMIT 1000`;
     return responder(res, 200, db.prepare(sql).all(...args));
   }
 
@@ -565,6 +603,7 @@ async function api(req, res, url) {
       const yo = sesion.nombre;
       const ya = ahora();
       let r;
+      let otros = [];  // trabajos suyos que se pausan solos al empezar o reanudar este
       switch (b.estado) {
         case 'Aprobado':
           r = q.aceptar.run(yo, turnoDe(), ya, ya, id);
@@ -573,9 +612,15 @@ async function api(req, res, url) {
             throw new ErrorApi(409, t.tecnico ? `Este trabajo ya lo ha cogido ${t.tecnico}` : 'Este trabajo ya no está pendiente');
           }
           break;
-        case 'En progreso':
-          r = q.iniciar.run(ya, ya, id, yo);
-          if (!r.changes) throw new ErrorApi(409, 'Solo puedes empezar un trabajo aprobado y asignado a ti');
+        case 'En progreso':  // empezar (si estaba aprobado) o reanudar (si estaba en pausa)
+          r = actual.estado === 'En pausa' ? q.reanudar.run(ya, ya, id, yo) : q.iniciar.run(ya, ya, id, yo);
+          if (!r.changes) throw new ErrorApi(409, 'Solo puedes empezar o reanudar un trabajo asignado a ti');
+          // Nadie hace dos trabajos a la vez: el que tuviera en progreso pasa a «En pausa»
+          otros = q.enCursoDe.all(yo, id).map((x) => x.id).filter((o) => q.pausar.run(ya, ya, o, yo).changes);
+          break;
+        case 'En pausa':
+          r = q.pausar.run(ya, ya, id, yo);
+          if (!r.changes) throw new ErrorApi(409, 'Solo puedes pausar un trabajo en progreso y asignado a ti');
           break;
         case 'Completado': {
           const obs = b.observaciones != null && texto(b.observaciones) !== '' ? texto(b.observaciones) : null;
@@ -591,10 +636,14 @@ async function api(req, res, url) {
         default:
           throw new ErrorApi(400, 'Estado no válido');
       }
+      for (const o of otros) {
+        log(`Trabajo #${o}: En progreso -> En pausa (${yo}, al ponerse con el #${id})`);
+        eventoTrabajo('actualizado', q.porId.get(o));
+      }
       const t = q.porId.get(id);
       log(`Trabajo #${id}: ${actual.estado} -> ${t.estado} (${yo})`);
       eventoTrabajo(t.estado === 'Pendiente' ? 'nuevo' : 'actualizado', t);
-      return responder(res, 200, t);
+      return responder(res, 200, { ...t, pausados: otros });
     }
 
     // --- Responsable edita / corrige
@@ -616,18 +665,28 @@ async function api(req, res, url) {
       }
       if (b.estado !== undefined && ESTADOS.includes(b.estado)) c.estado = b.estado;
       const ya = ahora();
+      const sinHoras = () => Object.assign(c, { hora_inicio: null, hora_fin: null, pausado_en: null, pausa_seg: 0, pausas: 0 });
+      const cerrarPausa = () => {
+        if (c.pausado_en) { c.pausa_seg += segundosEntre(c.pausado_en, ya); c.pausado_en = null; }
+      };
       if (c.estado === 'Pendiente') {
-        c.tecnico = null; c.tecnico2 = null; c.aceptado_en = null; c.hora_inicio = null; c.hora_fin = null;
+        c.tecnico = null; c.tecnico2 = null; c.aceptado_en = null;
+        sinHoras();
       } else {
         if (!c.tecnico) throw new ErrorApi(400, `Para poner el estado "${c.estado}" hay que elegir un técnico`);
         if (!c.aceptado_en) c.aceptado_en = ya;
-        if (c.estado === 'Aprobado') { c.hora_inicio = null; c.hora_fin = null; }
-        if (c.estado === 'En progreso') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; }
-        if (c.estado === 'Completado') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = c.hora_fin || ya; }
+        if (c.estado === 'Aprobado') sinHoras();
+        if (c.estado === 'En progreso') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; cerrarPausa(); }
+        if (c.estado === 'En pausa') {
+          c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null;
+          if (!c.pausado_en) { c.pausado_en = ya; c.pausas += 1; }
+        }
+        if (c.estado === 'Completado') { c.hora_inicio = c.hora_inicio || ya; cerrarPausa(); c.hora_fin = c.hora_fin || ya; }
       }
       db.prepare(`UPDATE trabajos SET ubicacion=?, descripcion=?, tipologia=?, observaciones=?, turno=?, tecnico=?, tecnico2=?,
-          estado=?, aceptado_en=?, hora_inicio=?, hora_fin=?, actualizado_en=? WHERE id=?`)
-        .run(c.ubicacion, c.descripcion, c.tipologia, c.observaciones, c.turno, c.tecnico, c.tecnico2, c.estado, c.aceptado_en, c.hora_inicio, c.hora_fin, ya, id);
+          estado=?, aceptado_en=?, hora_inicio=?, hora_fin=?, pausado_en=?, pausa_seg=?, pausas=?, actualizado_en=? WHERE id=?`)
+        .run(c.ubicacion, c.descripcion, c.tipologia, c.observaciones, c.turno, c.tecnico, c.tecnico2, c.estado, c.aceptado_en,
+          c.hora_inicio, c.hora_fin, c.pausado_en, c.pausa_seg, c.pausas, ya, id);
       const t = q.porId.get(id);
       log(`Trabajo #${id} editado por ${sesion.nombre}`);
       if (t.estado === 'Pendiente' && actual.estado !== 'Pendiente') {

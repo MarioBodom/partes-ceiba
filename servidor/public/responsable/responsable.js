@@ -95,7 +95,8 @@ function alMensaje(msg) {
     const t = msg.trabajo;
     const antes = trabajos.find((x) => x.id === t.id);
     if (antes && antes.estado !== t.estado) {
-      const txt = { Aprobado: `${t.tecnico} ha aceptado`, 'En progreso': `${t.tecnico} ha empezado`, Completado: `${t.tecnico} ha completado` }[t.estado];
+      const txt = { Aprobado: `${t.tecnico} ha aceptado`, 'En progreso': `${t.tecnico} ha ${antes.estado === 'En pausa' ? 'reanudado' : 'empezado'}`,
+        'En pausa': `${t.tecnico} ha pausado`, Completado: `${t.tecnico} ha completado` }[t.estado];
       if (txt) C.toast(`${txt}: ${t.ubicacion}`);
     }
     resaltar.add(t.id);
@@ -151,15 +152,40 @@ async function cargar() {
   }
 }
 
+// Duración = tiempo trabajado sin contar las pausas. La de los trabajos abiertos va contando sola.
+function celdaDuracion(t) {
+  const { trabajo, pausa } = C.tiempos(t);
+  if (trabajo == null) return '';
+  const icono = { 'En progreso': '⏱️ ', 'En pausa': '⏸️ ' }[t.estado] || '';
+  return `${icono}${C.textoMin(trabajo)}${pausa >= 60000 ? `<br><small class="en-pausa">+ ${C.textoMin(pausa)} en pausa</small>` : ''}`;
+}
+function pintarTiempos() {
+  let total = 0, pausas = 0;
+  for (const t of listaVisible()) {
+    const { trabajo, pausa } = C.tiempos(t);
+    total += trabajo || 0;
+    pausas += pausa;
+  }
+  const caja = $('#caja-tiempo');
+  if (caja) caja.innerHTML = `<div class="n">${C.textoMin(total).replace(' min', '<small> min</small>')}</div>
+    <div class="t">Tiempo trabajado${pausas >= 60000 ? ` · ${C.textoMin(pausas)} en pausa` : ''}</div>`;
+  document.querySelectorAll('#tabla td[data-dur]').forEach((td) => {
+    const t = trabajos.find((x) => x.id === Number(td.dataset.dur));
+    if (t) td.innerHTML = celdaDuracion(t);
+  });
+}
+setInterval(() => { if (trabajos.some((t) => t.estado === 'En progreso' || t.estado === 'En pausa')) pintarTiempos(); }, 30000);
+const listaVisible = () => (filtroEstado ? trabajos.filter((t) => t.estado === filtroEstado) : trabajos);
+
 function pintar() {
   const cuenta = { '': trabajos.length };
   for (const e of config.estados) cuenta[e] = trabajos.filter((t) => t.estado === e).length;
   $('#resumen').innerHTML = [['', 'Todos'], ...config.estados.map((e) => [e, e])]
     .map(([e, t]) => `<div class="caja ${filtroEstado === e ? 'sel' : ''}" data-e="${e}"><div class="n">${cuenta[e]}</div><div class="t">${e ? `<span class="${C.claseEstado(e)}">${t}</span>` : t}</div></div>`)
-    .join('');
-  $('#resumen').querySelectorAll('.caja').forEach((el) => el.addEventListener('click', () => { filtroEstado = el.dataset.e; pintar(); }));
+    .join('') + '<div class="caja caja-tiempo" id="caja-tiempo" title="Suma del tiempo trabajado (sin pausas) de los trabajos de la lista"></div>';
+  $('#resumen').querySelectorAll('.caja[data-e]').forEach((el) => el.addEventListener('click', () => { filtroEstado = el.dataset.e; pintar(); }));
 
-  const lista = filtroEstado ? trabajos.filter((t) => t.estado === filtroEstado) : trabajos;
+  const lista = listaVisible();
   $('#tabla').innerHTML = lista.map((t) => `
     <tr data-id="${t.id}" class="${resaltar.has(t.id) ? 'nuevo-resaltado' : ''}">
       <td class="c-id">${t.id}</td>
@@ -172,11 +198,12 @@ function pintar() {
       <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(t.estado)}</span></td>
       <td data-l="Inicio">${C.hora(t.hora_inicio)}</td>
       <td data-l="Fin">${C.hora(t.hora_fin)}</td>
-      <td data-l="Duración">${C.duracion(t.hora_inicio, t.hora_fin)}</td>
+      <td data-l="Duración" data-dur="${t.id}">${celdaDuracion(t)}</td>
     </tr>`).join('');
   resaltar = new Set();
   $('#vacio').classList.toggle('oculto', lista.length > 0);
   $('#tabla').querySelectorAll('tr').forEach((tr) => tr.addEventListener('click', () => abrirEditar(Number(tr.dataset.id))));
+  pintarTiempos();
   $('#pie').textContent = `Actualizado a las ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}. La lista se actualiza sola.`;
 }
 
@@ -611,7 +638,9 @@ function abrirEditar(id) {
       Creado: ${C.fechaHora(t.creado_en)} por ${C.esc(t.creado_por || '')}
       ${t.aceptado_en ? `<br>Aceptado: ${C.fechaHora(t.aceptado_en)}` : ''}
       ${t.hora_inicio ? `<br>Inicio: ${C.fechaHora(t.hora_inicio)}` : ''}
-      ${t.hora_fin ? `<br>Fin: ${C.fechaHora(t.hora_fin)} (${C.duracion(t.hora_inicio, t.hora_fin)})` : ''}
+      ${t.hora_fin ? `<br>Fin: ${C.fechaHora(t.hora_fin)}` : ''}
+      ${t.pausado_en ? `<br>En pausa desde: ${C.fechaHora(t.pausado_en)}` : ''}
+      ${t.hora_inicio ? `<br><b>Tiempo trabajado: ${C.textoMin(C.tiempos(t).trabajo)}</b>${t.pausas ? ` (sin contar ${t.pausas === 1 ? '1 pausa' : t.pausas + ' pausas'} de ${C.textoMin(C.tiempos(t).pausa)} en total)` : ''}` : ''}
     </div>
     <div id="m-error" class="error oculto"></div>
     <div class="campo"><label for="m-ubic">Ubicación</label><input id="m-ubic" value="${C.esc(t.ubicacion)}" maxlength="200"></div>
