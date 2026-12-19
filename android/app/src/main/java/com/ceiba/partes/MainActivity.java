@@ -38,9 +38,15 @@ public class MainActivity extends Activity {
     static final String EXTRA_TRABAJO = "trabajoId";
     private static final int AZUL = 0xFF1F4E79;
 
+    /** true mientras la pantalla de la app se ve (para no actualizar la app en ese momento). */
+    static volatile boolean visible = false;
+
     private WebView web;
     private LinearLayout panelError;
+    private TextView tituloError;
     private TextView textoError;
+    private Button botonReintentar;
+    private Button botonCambiar;
     private boolean errorCarga = false;
 
     @Override
@@ -98,9 +104,22 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        super.onStop();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (web != null) web.evaluateJavascript("window.alVolverALaApp && window.alVolverALaApp()", null);
+        Actualizador.comprobar(this, false);
     }
 
     @Override
@@ -159,9 +178,12 @@ public class MainActivity extends Activity {
 
     private void mostrarError() {
         errorCarga = true;
-        textoError.setText("No se puede conectar con el servidor (" + Prefs.servidor(this) + ").\n\n"
-                + "Comprueba que estás conectado al WiFi del hotel.\n\n"
-                + "Si sigue sin funcionar, avisa al responsable: puede que el servidor esté apagado o que la dirección haya cambiado.");
+        tituloError.setText(Textos.t(this, "Sin conexión"));
+        textoError.setText(Textos.t(this, "No se puede conectar con el servidor ({s}).", "s", Prefs.servidor(this)) + "\n\n"
+                + Textos.t(this, "Comprueba que estás conectado al WiFi del hotel.") + "\n\n"
+                + Textos.t(this, "Si sigue sin funcionar, avisa al responsable: puede que el servidor esté apagado o que la dirección haya cambiado."));
+        botonReintentar.setText(Textos.t(this, "Reintentar"));
+        botonCambiar.setText(Textos.t(this, "Cambiar dirección del servidor"));
         panelError.setVisibility(View.VISIBLE);
     }
 
@@ -173,23 +195,25 @@ public class MainActivity extends Activity {
         int pad = dp(28);
         p.setPadding(pad, pad, pad, pad);
         TextView titulo = new TextView(this);
-        titulo.setText("Sin conexión");
         titulo.setTextSize(24);
         titulo.setTypeface(Typeface.DEFAULT_BOLD);
         titulo.setTextColor(AZUL);
         titulo.setGravity(Gravity.CENTER);
         p.addView(titulo);
+        tituloError = titulo;
         textoError = new TextView(this);
         textoError.setTextSize(16);
         textoError.setGravity(Gravity.CENTER);
         textoError.setPadding(0, dp(16), 0, dp(24));
         p.addView(textoError);
-        Button reintentar = boton("Reintentar", true);
+        Button reintentar = boton("", true);
+        botonReintentar = reintentar;
         reintentar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { cargar(getIntent()); }
         });
         p.addView(reintentar);
-        Button cambiar = boton("Cambiar dirección del servidor", false);
+        Button cambiar = boton("", false);
+        botonCambiar = cambiar;
         cambiar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { pedirServidor(true); }
         });
@@ -221,18 +245,18 @@ public class MainActivity extends Activity {
     private void pedirServidor(boolean cancelable) {
         final EditText campo = new EditText(this);
         campo.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        campo.setHint("Ej.: 192.168.0.50:8085");
+        campo.setHint(Textos.t(this, "Ej.: 192.168.0.50:8085"));
         campo.setText(Prefs.servidor(this));
         campo.setSingleLine(true);
         LinearLayout cont = new LinearLayout(this);
         cont.setPadding(dp(22), dp(8), dp(22), 0);
         cont.addView(campo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setTitle("Dirección del servidor")
-                .setMessage("Escribe la dirección que te ha dado el responsable (aparece en la pantalla del servidor). Tienes que estar conectado al WiFi del hotel.")
+                .setTitle(Textos.t(this, "Dirección del servidor"))
+                .setMessage(Textos.t(this, "Escribe la dirección que te ha dado el responsable (aparece en la pantalla del servidor). Tienes que estar conectado al WiFi del hotel."))
                 .setView(cont)
                 .setCancelable(cancelable)
-                .setPositiveButton("Guardar", new DialogInterface.OnClickListener() {
+                .setPositiveButton(Textos.t(this, "Guardar"), new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         String s = Prefs.normalizarServidor(campo.getText().toString());
                         if (s.length() == 0) { pedirServidor(false); return; }
@@ -245,7 +269,7 @@ public class MainActivity extends Activity {
                         cargar(getIntent());
                     }
                 });
-        if (cancelable) b.setNegativeButton("Cancelar", null);
+        if (cancelable) b.setNegativeButton(Textos.t(this, "Cancelar"), null);
         b.show();
     }
 
@@ -349,7 +373,37 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "1.2";
+            return Actualizador.nombreVersion(MainActivity.this);
+        }
+
+        /** La web avisa del idioma elegido ("es" o "pt") para traducir también los avisos del móvil. */
+        @JavascriptInterface
+        public void cambiarIdioma(final String id) {
+            if (!"es".equals(id) && !"pt".equals(id)) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    boolean cambia = !id.equals(Prefs.idioma(MainActivity.this));
+                    Prefs.setIdioma(MainActivity.this, id);  // se guarda aunque coincida con el del móvil
+                    if (!cambia) return;
+                    Notifs.crearCanales(MainActivity.this);  // nombres de los canales en el idioma nuevo
+                    if (Prefs.haySesion(MainActivity.this)) AvisosService.iniciar(MainActivity.this);  // repinta la notificación fija
+                }
+            });
+        }
+
+        /** ¿Puede la app instalar sus propias actualizaciones? (permiso «Permitir de esta fuente») */
+        @JavascriptInterface
+        public boolean actualizacionesPermitidas() {
+            return Actualizador.puedeInstalar(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void pedirPermisoActualizar() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { startActivity(Actualizador.intentPermiso(MainActivity.this)); } catch (Exception ignored) {}
+                }
+            });
         }
     }
 }

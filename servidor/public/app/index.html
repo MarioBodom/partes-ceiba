@@ -52,6 +52,9 @@
   .detalle .val.grande { font-size: 22px; font-weight: 700; }
   .acciones { display: flex; flex-direction: column; gap: 10px; }
   .toast { bottom: 84px; }
+  .idiomas { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; }
+  .idiomas button { background: none; border: 1px solid var(--borde); border-radius: 999px; padding: 6px 12px; font-size: 14px; color: var(--gris); cursor: pointer; }
+  .idiomas button.activa { border-color: var(--azul); color: var(--azul); font-weight: 600; }
   .volver { background: none; border: 0; color: #fff; font-size: 24px; padding: 0 8px 0 0; cursor: pointer; }
 </style>
 </head>
@@ -60,29 +63,31 @@
 <!-- ===== Login ===== -->
 <section id="v-login" class="oculto">
   <div class="login">
-    <h1>Partes de trabajo</h1>
+    <div class="idiomas"><button data-idioma="es">Español</button><button data-idioma="pt">Português</button></div>
+    <h1 data-t>Partes de trabajo</h1>
     <p id="login-sub">Mantenimiento</p>
     <div id="login-error" class="error oculto"></div>
     <div class="campo">
-      <label for="login-nombre">¿Quién eres?</label>
-      <select id="login-nombre"><option value="">Elige tu nombre…</option></select>
+      <label for="login-nombre" data-t>¿Quién eres?</label>
+      <select id="login-nombre"><option value="" data-t>Elige tu nombre…</option></select>
     </div>
     <div class="campo oculto" id="c-codigo">
-      <label for="login-codigo">Código del hotel</label>
-      <input id="login-codigo" type="text" autocomplete="off" autocapitalize="none" placeholder="Te lo da el responsable">
+      <label for="login-codigo" data-t>Código del hotel</label>
+      <input id="login-codigo" type="text" autocomplete="off" autocapitalize="none" placeholder="Te lo da el responsable" data-t-ph>
     </div>
-    <button id="login-entrar" class="btn btn-primario btn-grande">Entrar</button>
-    <p style="margin-top:18px;font-size:13px">Al entrar empezarás a recibir los avisos de trabajos nuevos. Cierra sesión al terminar tu turno.</p>
+    <button id="login-entrar" class="btn btn-primario btn-grande" data-t>Entrar</button>
+    <p style="margin-top:18px;font-size:13px" data-t>Al entrar empezarás a recibir los avisos de trabajos nuevos. Cierra sesión al terminar tu turno.</p>
   </div>
 </section>
 
 <!-- ===== Principal ===== -->
 <section id="v-main" class="oculto">
   <header class="cabecera">
-    <button id="btn-volver" class="volver oculto" aria-label="Volver">&#8592;</button>
+    <button id="btn-volver" class="volver oculto" aria-label="Volver" data-t-aria>&#8592;</button>
     <h1 id="titulo">Trabajos</h1>
     <span id="conexion" class="conexion">●</span>
-    <button id="btn-salir" class="btn-cab">Salir</button>
+    <button id="btn-idioma" class="btn-cab">PT</button>
+    <button id="btn-salir" class="btn-cab" data-t>Salir</button>
   </header>
 
   <div id="avisos-app"></div>
@@ -91,11 +96,12 @@
   <div id="v-detalle" class="detalle oculto"></div>
 
   <nav class="pestanas" id="pestanas">
-    <button data-tab="pendientes" class="activa">Trabajos <span id="c-pend" class="contador oculto">0</span></button>
-    <button data-tab="mios">Mis trabajos <span id="c-mios" class="contador gris oculto">0</span></button>
+    <button data-tab="pendientes" class="activa"><span data-t>Trabajos</span> <span id="c-pend" class="contador oculto">0</span></button>
+    <button data-tab="mios"><span data-t>Mis trabajos</span> <span id="c-mios" class="contador gris oculto">0</span></button>
   </nav>
 </section>
 
+<script src="/idioma.js"></script>
 <script src="/comun.js"></script>
 <script src="app.js"></script>
 </body>

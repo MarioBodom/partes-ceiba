@@ -13,7 +13,8 @@ const Comun = (() => {
 
   async function api(metodo, ruta, cuerpo) {
     const s = sesion();
-    const opciones = { method: metodo, headers: {} };
+    // El servidor contesta los errores en el idioma de la pantalla
+    const opciones = { method: metodo, headers: { 'X-Idioma': window.Idioma ? Idioma.actual : 'es' } };
     if (s && s.token) opciones.headers.Authorization = 'Bearer ' + s.token;
     if (cuerpo !== undefined) {
       opciones.headers['Content-Type'] = 'application/json';
@@ -23,14 +24,14 @@ const Comun = (() => {
     try {
       r = await fetch(ruta, opciones);
     } catch {
-      const e = new Error('No hay conexión con el servidor. ¿Estás conectado al WiFi del hotel?');
+      const e = new Error(T('No hay conexión con el servidor. ¿Estás conectado al WiFi del hotel?'));
       e.sinConexion = true;
       throw e;
     }
     let datos = null;
     try { datos = await r.json(); } catch { /* sin cuerpo */ }
     if (!r.ok) {
-      const e = new Error((datos && datos.error) || 'Error ' + r.status);
+      const e = new Error((datos && datos.error) || T('Error {n}', { n: r.status }));
       e.status = r.status;
       throw e;
     }

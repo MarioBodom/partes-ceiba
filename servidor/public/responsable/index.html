@@ -47,11 +47,19 @@
   .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
   .info-tiempos { font-size: 13px; color: var(--gris); background: var(--fondo); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; }
   .pie { color: var(--gris); font-size: 13px; margin-top: 18px; }
+  .idiomas { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; }
+  .idiomas button { background: none; border: 1px solid var(--borde); border-radius: 999px; padding: 6px 12px; font-size: 14px; color: var(--gris); cursor: pointer; }
+  .idiomas button.activa { border-color: var(--azul); color: var(--azul); font-weight: 600; }
+  .idiomas-cab { display: inline-flex; border: 1px solid rgba(255,255,255,.5); border-radius: 8px; overflow: hidden; }
+  .idiomas-cab button { background: none; border: 0; color: #fff; opacity: .75; padding: 6px 9px; font-size: 13px; cursor: pointer; }
+  .idiomas-cab button.activa { background: rgba(255,255,255,.22); opacity: 1; font-weight: 600; }
   /* Trabajos predeterminados: buscador, aviso de parecidos y pantalla de gestionar */
   .pd-pred { background: var(--azul-claro); border-radius: 10px; padding: 10px 12px 12px; }
   .pd-pred small { color: var(--gris); font-size: 13px; }
   .pd-sub { margin: -8px 0 14px; color: var(--gris); font-size: 14px; }
   .pd-guardar { border-top: 1px dashed var(--borde); padding-top: 12px; margin: 4px 0 14px; }
+  .pd-nota { border-top: 1px dashed var(--borde); padding-top: 10px; margin: 4px 0 14px; font-size: 13px; color: var(--gris); }
+  .chip-admin { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: rgba(255,255,255,.22); font-size: 12px; font-weight: 600; }
   .pd-sec { background: #fff; border: 1px dashed var(--azul); color: var(--azul); padding: 9px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px; }
   .pd-sec:disabled { border-style: solid; opacity: 1; cursor: default; background: var(--azul-claro); }
   .pd-panel { margin-top: 10px; background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 12px; }
@@ -134,19 +142,20 @@
 <!-- ===== Login ===== -->
 <section id="v-login" class="oculto">
   <div class="login">
-    <h1>Partes de Mantenimiento</h1>
-    <p>Acceso del responsable</p>
+    <div class="idiomas"><button data-idioma="es">Español</button><button data-idioma="pt">Português</button></div>
+    <h1 data-t>Partes de Mantenimiento</h1>
+    <p data-t>Acceso del responsable</p>
     <div id="login-error" class="error oculto"></div>
     <div class="campo">
-      <label for="login-nombre">Responsable</label>
+      <label for="login-nombre" data-t>Responsable</label>
       <select id="login-nombre"></select>
     </div>
     <div class="campo">
       <label for="login-pin">PIN</label>
       <input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password">
     </div>
-    <button id="login-entrar" class="btn btn-primario btn-grande">Entrar</button>
-    <p style="margin-top:18px;font-size:13px">¿Eres técnico? Usa la app del móvil o entra en <a href="/app/">/app</a>.</p>
+    <button id="login-entrar" class="btn btn-primario btn-grande" data-t>Entrar</button>
+    <p style="margin-top:18px;font-size:13px" data-t>¿Eres técnico? Usa la app del móvil o entra en <a href="/app/">/app</a>.</p>
   </div>
 </section>
 
@@ -156,43 +165,44 @@
     <h1 id="titulo">Partes de Mantenimiento</h1>
     <span id="conexion" class="conexion">●</span>
     <span class="quien" id="quien"></span>
-    <button id="btn-salir" class="btn-cab">Cerrar sesión</button>
+    <span class="idiomas-cab"><button data-idioma="es" title="Español">ES</button><button data-idioma="pt" title="Português">PT</button></span>
+    <button id="btn-salir" class="btn-cab" data-t>Cerrar sesión</button>
   </header>
 
   <div class="contenedor">
     <div class="conectados" id="conectados"></div>
 
     <div class="barra">
-      <button id="btn-nuevo" class="btn btn-primario" style="padding:12px 20px;font-size:16px">+ Crear nuevo trabajo</button>
+      <button id="btn-nuevo" class="btn btn-primario" style="padding:12px 20px;font-size:16px" data-t>+ Crear nuevo trabajo</button>
       <div class="espacio"></div>
       <div class="campo">
-        <label for="f-periodo">Periodo</label>
+        <label for="f-periodo" data-t>Periodo</label>
         <select id="f-periodo">
-          <option value="hoy">Hoy (+ los abiertos)</option>
-          <option value="7">Últimos 7 días</option>
-          <option value="30">Últimos 30 días</option>
-          <option value="mes">Este mes</option>
-          <option value="rango">Elegir fechas…</option>
+          <option value="hoy" data-t>Hoy (+ los abiertos)</option>
+          <option value="7" data-t>Últimos 7 días</option>
+          <option value="30" data-t>Últimos 30 días</option>
+          <option value="mes" data-t>Este mes</option>
+          <option value="rango" data-t>Elegir fechas…</option>
         </select>
       </div>
-      <div class="campo oculto" id="c-desde"><label for="f-desde">Desde</label><input type="date" id="f-desde"></div>
-      <div class="campo oculto" id="c-hasta"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta"></div>
+      <div class="campo oculto" id="c-desde"><label for="f-desde" data-t>Desde</label><input type="date" id="f-desde"></div>
+      <div class="campo oculto" id="c-hasta"><label for="f-hasta" data-t>Hasta</label><input type="date" id="f-hasta"></div>
       <div class="campo">
-        <label for="f-tecnico">Técnico</label>
-        <select id="f-tecnico"><option value="">Todos</option></select>
+        <label for="f-tecnico" data-t>Técnico</label>
+        <select id="f-tecnico"><option value="" data-t>Todos</option></select>
       </div>
-      <button id="btn-exportar" class="btn" title="Descarga los trabajos del periodo en un archivo que abre Excel">⬇ Exportar a Excel</button>
+      <button id="btn-exportar" class="btn" title="Descarga los trabajos del periodo en un archivo que abre Excel" data-t-title>⬇ <span data-t>Exportar a Excel</span></button>
     </div>
 
     <div class="resumen" id="resumen"></div>
 
     <table>
       <thead>
-        <tr><th>#</th><th>Fecha</th><th>Turno</th><th>Ubicación</th><th>Descripción</th><th>Tipología</th><th>Técnico</th><th>Estado</th><th>Inicio</th><th>Fin</th><th>Duración</th></tr>
+        <tr><th>#</th><th data-t>Fecha</th><th data-t>Turno</th><th data-t>Ubicación</th><th data-t>Descripción</th><th data-t>Tipología</th><th data-t>Técnico</th><th data-t>Estado</th><th data-t>Inicio</th><th data-t>Fin</th><th data-t>Duración</th></tr>
       </thead>
       <tbody id="tabla"></tbody>
     </table>
-    <div id="vacio" class="vacio oculto">No hay trabajos en este periodo.</div>
+    <div id="vacio" class="vacio oculto" data-t>No hay trabajos en este periodo.</div>
     <div class="pie" id="pie"></div>
   </div>
 </section>
@@ -200,6 +210,7 @@
 <!-- ===== Modal ===== -->
 <div id="modal" class="modal-fondo oculto"><div class="modal" id="modal-contenido"></div></div>
 
+<script src="/idioma.js"></script>
 <script src="/comun.js"></script>
 <script src="/parecidos.js"></script>
 <script src="responsable.js"></script>

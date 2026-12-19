@@ -10,8 +10,10 @@
     nombreHotel: 'Hotel Ceiba',
     departamento: 'Mantenimiento',
     pinResponsable: '1234',
+    pinAdministrador: '4321',
+    administradores: ['Joaquín'],
     codigoTecnicos: 'mant2026',
-    responsables: ['Joaquín'],
+    responsables: ['Joaquín', 'Governancia', 'Recepción'],
     tecnicos: ['Eusebio', 'Helder', 'Lionel', 'Maiuca', 'Nelson', 'Sana', 'Sene'],
     tipologias: ['Electricidad', 'Fontanería', 'Carpintería', 'Pintura', 'Albañilería', 'Varios'],
     turnos: [{ nombre: 'Mañana', desde: '07:00' }, { nombre: 'Tarde', desde: '15:00' }, { nombre: 'Noche', desde: '23:00' }],
@@ -46,7 +48,7 @@
       const tr = {
         id, departamento: 'Mantenimiento', fecha: fechaLocal(creado), turno: turnoDe(creado), ubicacion: o.ubic, descripcion: o.desc,
         tipologia: o.tipo || null, estado: o.estado || 'Pendiente', tecnico: o.tec || null, tecnico2: o.tec2 || null,
-        observaciones: o.obs || null, creado_por: 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null,
+        observaciones: o.obs || null, creado_por: o.por || 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null,
         pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, actualizado_en: ahora(creado),
       };
       if (tr.estado !== 'Pendiente') { const a = hace(o.creado - (o.acepta || 3)); tr.aceptado_en = ahora(a); tr.turno = turnoDe(a); }
@@ -73,6 +75,7 @@
     t({ ubic: 'Cocina', desc: 'Desatascar desagüe del fregadero', tipo: 'Fontanería', estado: 'Aprobado', tec: 'Lionel', creado: 20, acepta: 5 });
     t({ ubic: 'Lavandería', desc: 'Subir térmico de planchas', tipo: 'Electricidad', creado: 12 });
     t({ ubic: '507', desc: 'Puerta de entrada bloqueada, el cliente no puede entrar', tipo: 'Carpintería', creado: 4 });
+    t({ ubic: 'Quarto 204', desc: 'O cliente diz que a televisão não liga', tipo: 'Electricidad', creado: 2, por: 'Recepción' });
     // Trabajos predeterminados de ejemplo (los dos del aire acondicionado salen como posibles repetidos)
     const dia = (n) => ahora(new Date(ya - n * D * 60000));
     let pid = 0;
@@ -83,12 +86,20 @@
       ['Revisar cerradura de la puerta', 'Carpintería', 'Comprobar que la puerta cierra bien y que la cerradura abre con la tarjeta.', 4, 4],
       ['Repasar pintura', 'Pintura', 'Repasar con pintura golpes y marcas en paredes y puertas.', 3, 8],
       ['Mirar el A/A', 'Varios', 'El cliente dice que el aire no enfría.', 2, 5],
-    ].map(([nombre, tipologia, descripcion, usos, hace]) => ({ id: ++pid, nombre, tipologia, descripcion, usos, ultimo_uso: dia(hace),
-      creado_por: 'Joaquín', creado_en: dia(20), actualizado_en: dia(20) }));
+      ['Verificar a televisão', 'Electricidad', 'Verificar se a televisão liga, o comando e os canais.', 1, 1, 'Recepción'],
+    ].map(([nombre, tipologia, descripcion, usos, hace, por]) => ({ id: ++pid, nombre, tipologia, descripcion, usos, ultimo_uso: dia(hace),
+      creado_por: por || 'Joaquín', creado_en: dia(20), actualizado_en: dia(20) }));
     return { trabajos: lista, seq: id, sesiones: {}, predeterminados: pred, seqPred: pid, sinonimos: null };
   }
 
-  class ErrorApi extends Error { constructor(status, m) { super(m); this.status = status; } }
+  class ErrorApi extends Error { constructor(status, m, vars) { super(m); this.status = status; this.vars = vars; } }
+  // Igual que el servidor: el error se contesta en el idioma de la pantalla (cabecera X-Idioma)
+  function mensajeError(e, idioma) {
+    if (!window.Idioma) return e.message;
+    const vars = e.vars ? { ...e.vars } : null;
+    if (vars && vars.estado) vars.estado = Idioma.traducir(vars.estado, null, idioma);
+    return Idioma.traducir(e.message, vars, idioma);
+  }
   const texto = (v, max = 2000) => String(v == null ? '' : v).trim().slice(0, max);
 
   window.crearServidorDemo = function (clave) {
@@ -172,15 +183,20 @@
     }
 
     // ---------------------------------------------------------- API (igual que server.js)
-    function crearSesion(rol, nombre) {
+    function crearSesion(rol, nombre, admin) {
       const token = Math.random().toString(16).slice(2) + Date.now().toString(16);
-      datos.sesiones[token] = { rol, nombre };
+      datos.sesiones[token] = { rol, nombre, admin: admin ? 1 : 0 };
       guardar();
       return token;
     }
     function exigir(s, rol) {
       if (!s) throw new ErrorApi(401, 'Sesión no iniciada o caducada');
       if (rol && s.rol !== rol) throw new ErrorApi(403, 'No tienes permiso para esta acción');
+    }
+    const esAdmin = (s) => !!s && s.rol === 'responsable' && (!CONFIG.administradores.length || (s.admin === 1 && CONFIG.administradores.includes(s.nombre)));
+    function exigirAdmin(s) {
+      exigir(s, 'responsable');
+      if (!esAdmin(s)) throw new ErrorApi(403, 'Solo el administrador puede crear o cambiar los trabajos predeterminados');
     }
     function crearTrabajo(b, quien) {
       const ubicacion = texto(b.ubicacion, 200), descripcion = texto(b.descripcion);
@@ -207,7 +223,7 @@
       const pausar = (x) => Object.assign(x, { estado: 'En pausa', pausado_en: ya, pausas: (x.pausas || 0) + 1, actualizado_en: ya });
       switch (b.estado) {
         case 'Aprobado':
-          if (t.estado !== 'Pendiente') throw new ErrorApi(409, t.tecnico ? `Este trabajo ya lo ha cogido ${t.tecnico}` : 'Este trabajo ya no está pendiente');
+          if (t.estado !== 'Pendiente') throw t.tecnico ? new ErrorApi(409, 'Este trabajo ya lo ha cogido {t}', { t: t.tecnico }) : new ErrorApi(409, 'Este trabajo ya no está pendiente');
           Object.assign(t, { estado: 'Aprobado', tecnico: yo, turno: turnoDe(), aceptado_en: ya });
           break;
         case 'En progreso':
@@ -250,7 +266,7 @@
       if (!nombre) throw new ErrorApi(400, 'Ponle un nombre para la lista');
       if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
       const { mismo } = Parecidos.crear(sinonimos()).comprobar(predOrdenados(), nombre, '', id);
-      if (mismo) throw new ErrorApi(409, `Ya existe «${mismo.nombre}»: es el mismo trabajo con otro nombre`);
+      if (mismo) throw new ErrorApi(409, 'Ya existe «{n}»: es el mismo trabajo con otro nombre', { n: mismo.nombre });
       return { nombre, tipologia, descripcion };
     }
 
@@ -258,14 +274,16 @@
       const s = token ? datos.sesiones[token] : undefined;
       if (ruta === '/api/config' && m === 'GET') {
         return { nombreHotel: CONFIG.nombreHotel, departamento: CONFIG.departamento, tecnicos: CONFIG.tecnicos, responsables: CONFIG.responsables,
-          tipologias: CONFIG.tipologias, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
+          administradores: CONFIG.administradores, tipologias: CONFIG.tipologias, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
       }
       if (ruta === '/api/login' && m === 'POST') {
         if (b.rol === 'responsable') {
           const nombre = texto(b.nombre, 80) || CONFIG.responsables[0];
           if (!CONFIG.responsables.includes(nombre)) throw new ErrorApi(400, 'Responsable desconocido');
-          if (String(b.pin || '') !== CONFIG.pinResponsable) throw new ErrorApi(401, 'PIN incorrecto');
-          return { token: crearSesion('responsable', nombre), rol: 'responsable', nombre };
+          const admin = CONFIG.administradores.includes(nombre);
+          if (String(b.pin || '') !== (admin ? CONFIG.pinAdministrador : CONFIG.pinResponsable)) throw new ErrorApi(401, 'PIN incorrecto');
+          const token = crearSesion('responsable', nombre, admin);
+          return { token, rol: 'responsable', nombre, admin: esAdmin(datos.sesiones[token]) };
         }
         const nombre = texto(b.nombre, 80);
         if (!CONFIG.tecnicos.includes(nombre)) throw new ErrorApi(400, 'Elige tu nombre de la lista');
@@ -280,7 +298,7 @@
         }
         return { ok: true };
       }
-      if (ruta === '/api/sesion' && m === 'GET') { exigir(s); return { rol: s.rol, nombre: s.nombre }; }
+      if (ruta === '/api/sesion' && m === 'GET') { exigir(s); return { rol: s.rol, nombre: s.nombre, admin: esAdmin(s) }; }
       if (ruta === '/api/conectados' && m === 'GET') { exigir(s, 'responsable'); return conectados(); }
       if (ruta === '/api/trabajos' && m === 'GET') {
         exigir(s);
@@ -334,7 +352,7 @@
           const cerrarPausa = () => { if (c.pausado_en) { c.pausa_seg = (c.pausa_seg || 0) + segundosEntre(c.pausado_en, ya); c.pausado_en = null; } };
           if (c.estado === 'Pendiente') { Object.assign(c, { tecnico: null, tecnico2: null, aceptado_en: null }); sinHoras(); }
           else {
-            if (!c.tecnico) throw new ErrorApi(400, `Para poner el estado "${c.estado}" hay que elegir un técnico`);
+            if (!c.tecnico) throw new ErrorApi(400, 'Para poner el estado «{estado}» hay que elegir un técnico', { estado: c.estado });
             if (!c.aceptado_en) c.aceptado_en = ya;
             if (c.estado === 'Aprobado') sinHoras();
             if (c.estado === 'En progreso') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; cerrarPausa(); }
@@ -356,7 +374,7 @@
       }
       if (ruta === '/api/predeterminados' && m === 'GET') { exigir(s, 'responsable'); return { lista: predOrdenados(), sinonimos: sinonimos() }; }
       if (ruta === '/api/predeterminados' && m === 'POST') {
-        exigir(s, 'responsable');
+        exigirAdmin(s);
         const d = datosPredeterminado(b, null);
         const ya = ahora();
         const p = { id: ++datos.seqPred, ...d, usos: 0, ultimo_uso: null, creado_por: s.nombre, creado_en: ya, actualizado_en: ya };
@@ -366,7 +384,7 @@
       }
       const mP = ruta.match(/^\/api\/predeterminados\/(\d+)(\/juntar)?$/);
       if (mP) {
-        exigir(s, 'responsable');
+        exigirAdmin(s);
         const id = Number(mP[1]);
         const p = datos.predeterminados.find((x) => x.id === id);
         if (!p) throw new ErrorApi(404, 'Ese trabajo predeterminado ya no existe (puede que lo haya borrado otro responsable)');
@@ -384,7 +402,7 @@
         }
       }
       if (ruta === '/api/sinonimos' && m === 'PUT') {
-        exigir(s, 'responsable');
+        exigirAdmin(s);
         datos.sinonimos = String(b.texto == null ? '' : b.texto).replace(/\r/g, '').slice(0, 5000).trim();
         avisarPredeterminados();
         return { ok: true };
@@ -426,7 +444,7 @@
           setTimeout(() => {
             let status = 200, out;
             try { out = api((init.method || 'GET').toUpperCase(), u.pathname, u.searchParams, cuerpo, token); }
-            catch (e) { status = e.status || 500; out = { error: e.message }; }
+            catch (e) { status = e.status || 500; out = { error: mensajeError(e, (init.headers && init.headers['X-Idioma']) || 'es') }; }
             resolve({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(out)) });
           }, 60);
         });

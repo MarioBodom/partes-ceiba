@@ -3,8 +3,10 @@
   "nombreHotel": "Hotel Ceiba",
   "departamento": "Mantenimiento",
   "pinResponsable": "1234",
+  "pinAdministrador": "4321",
+  "administradores": ["Joaquín"],
   "codigoTecnicos": "mant2026",
-  "responsables": ["Joaquín"],
+  "responsables": ["Joaquín", "Governancia", "Recepción"],
   "tecnicos": ["Eusebio", "Helder", "Lionel", "Maiuca", "Nelson", "Sana", "Sene"],
   "tipologias": ["Electricidad", "Fontanería", "Carpintería", "Pintura", "Albañilería", "Varios"],
   "turnos": [

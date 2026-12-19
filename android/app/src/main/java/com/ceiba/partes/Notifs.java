@@ -17,7 +17,9 @@ import org.json.JSONObject;
 final class Notifs {
     static final String CANAL_TRABAJOS = "trabajos_nuevos";
     static final String CANAL_ESTADO = "estado_conexion";
+    static final String CANAL_ACTUALIZAR = "actualizaciones";
     static final int ID_ESTADO = 1;
+    static final int ID_ACTUALIZAR = 2;
     private static final int BASE_TRABAJO = 1000;
 
     private Notifs() {}
@@ -26,10 +28,11 @@ final class Notifs {
         return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
     }
 
+    /** Crea los canales (o les cambia el nombre si se ha cambiado de idioma). */
     static void crearCanales(Context c) {
         NotificationManager nm = nm(c);
-        NotificationChannel trabajos = new NotificationChannel(CANAL_TRABAJOS, "Trabajos nuevos", NotificationManager.IMPORTANCE_HIGH);
-        trabajos.setDescription("Aviso cuando el responsable crea un trabajo nuevo");
+        NotificationChannel trabajos = new NotificationChannel(CANAL_TRABAJOS, Textos.t(c, "Trabajos nuevos"), NotificationManager.IMPORTANCE_HIGH);
+        trabajos.setDescription(Textos.t(c, "Aviso cuando el responsable crea un trabajo nuevo"));
         trabajos.enableVibration(true);
         trabajos.setVibrationPattern(new long[] {0, 500, 250, 500, 250, 800});
         trabajos.enableLights(true);
@@ -42,10 +45,15 @@ final class Notifs {
         trabajos.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), aa);
         nm.createNotificationChannel(trabajos);
 
-        NotificationChannel estado = new NotificationChannel(CANAL_ESTADO, "Estado de la conexión", NotificationManager.IMPORTANCE_LOW);
-        estado.setDescription("Indica si la app está conectada al servidor del hotel");
+        NotificationChannel estado = new NotificationChannel(CANAL_ESTADO, Textos.t(c, "Estado de la conexión"), NotificationManager.IMPORTANCE_LOW);
+        estado.setDescription(Textos.t(c, "Indica si la app está conectada al servidor del hotel"));
         estado.setShowBadge(false);
         nm.createNotificationChannel(estado);
+
+        NotificationChannel actualizar = new NotificationChannel(CANAL_ACTUALIZAR, Textos.t(c, "Actualizaciones de la app"), NotificationManager.IMPORTANCE_DEFAULT);
+        actualizar.setDescription(Textos.t(c, "Avisa cuando hay una versión nueva de la app"));
+        actualizar.setShowBadge(false);
+        nm.createNotificationChannel(actualizar);
     }
 
     static PendingIntent abrirApp(Context c, long trabajoId) {
@@ -74,13 +82,13 @@ final class Notifs {
         String desc = t.optString("descripcion", "");
         String tipo = t.optString("tipologia", "");
         if ("null".equals(tipo)) tipo = "";
-        String titulo = (recordatorio ? "Sigue pendiente: " : "Nuevo trabajo: ") + ubic;
-        String texto = desc + (tipo.length() > 0 ? "  (" + tipo + ")" : "");
+        String titulo = Textos.t(c, recordatorio ? "Sigue pendiente: {u}" : "Nuevo trabajo: {u}", "u", ubic);
+        String texto = desc + (tipo.length() > 0 ? "  (" + Textos.t(c, tipo) + ")" : "");
         Notification n = new Notification.Builder(c, CANAL_TRABAJOS)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(titulo)
                 .setContentText(texto)
-                .setStyle(new Notification.BigTextStyle().bigText(texto + "\n\nPulsa para verlo y aceptarlo."))
+                .setStyle(new Notification.BigTextStyle().bigText(texto + "\n\n" + Textos.t(c, "Pulsa para verlo y aceptarlo.")))
                 .setCategory(Notification.CATEGORY_MESSAGE)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setColor(0xFF1F4E79)
@@ -90,6 +98,20 @@ final class Notifs {
                 .setContentIntent(abrirApp(c, id))
                 .build();
         nm(c).notify(BASE_TRABAJO + (int) id, n);
+    }
+
+    /** Aviso de actualización: al tocarlo se abre «toca» (instalar o el permiso para instalar). */
+    static void actualizacion(Context c, String titulo, String texto, PendingIntent toca) {
+        Notification n = new Notification.Builder(c, CANAL_ACTUALIZAR)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(titulo)
+                .setContentText(texto)
+                .setStyle(new Notification.BigTextStyle().bigText(texto))
+                .setColor(0xFF1F4E79)
+                .setAutoCancel(true)
+                .setContentIntent(toca)
+                .build();
+        nm(c).notify(ID_ACTUALIZAR, n);
     }
 
     static void quitarTrabajo(Context c, long id) {

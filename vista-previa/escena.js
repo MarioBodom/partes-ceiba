@@ -4,12 +4,12 @@
 {
   const q = (s) => document.querySelector(s);
   const esc = Comun.esc;
-  window.Demo = crearServidorDemo('demo_partes_app');
+  window.Demo = crearServidorDemo('demo_partes_app_v3');
   const marco = q('#app');
   const tel = q('#telefono');
 
   const M = (window.Movil = {
-    sesion: null, ws: null, notifPermitidas: null, bateriaOptimizada: true,
+    sesion: null, ws: null, notifPermitidas: null, bateriaOptimizada: true, instalarPermitido: false,
     avisados: new Set(), notifs: new Map(), estadoTxt: '', bloqueado: false,
   });
   const appWin = () => { try { return marco.contentWindow; } catch { return null; } };
@@ -23,7 +23,8 @@
     q('#reloj').textContent = h;
     q('#bl-hora').textContent = h;
     q('#cortina-hora').textContent = h;
-    q('#bl-fecha').textContent = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    q('#bl-fecha').textContent = d.toLocaleDateString(Idioma.actual === 'pt' ? 'pt-PT' : 'es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    q('#bl-abrir').textContent = T('Desbloquear');
   }
   reloj();
   setInterval(reloj, 15000);
@@ -43,15 +44,23 @@
     });
   }
   M.pedirNotif = async () => {
-    M.notifPermitidas = await dialogo('¿Permitir que Partes Ceiba te envíe notificaciones?', 'Sin notificaciones no te llegarán los avisos de trabajos nuevos.', 'No permitir', 'Permitir');
+    M.notifPermitidas = await dialogo(T('¿Permitir que Partes Ceiba te envíe notificaciones?'), T('Sin notificaciones no te llegarán los avisos de trabajos nuevos.'), T('No permitir'), T('Permitir'));
     M.alVolver();
   };
   M.pedirBateria = async () => {
-    const ok = await dialogo('¿Dejar que la aplicación se ejecute siempre en segundo plano?',
-      'Si permites que Partes Ceiba se ejecute siempre en segundo plano, puede aumentar el uso de la batería. Puedes cambiarlo más tarde en Ajustes > Aplicaciones.', 'Denegar', 'Permitir');
+    const ok = await dialogo(T('¿Dejar que la aplicación se ejecute siempre en segundo plano?'),
+      T('Si permites que Partes Ceiba se ejecute siempre en segundo plano, puede aumentar el uso de la batería. Puedes cambiarlo más tarde en Ajustes > Aplicaciones.'), T('Denegar'), T('Permitir'));
     M.bateriaOptimizada = !ok;
     M.alVolver();
   };
+  // Ajustes > Instalar apps desconocidas (para que la app se actualice sola)
+  M.pedirActualizar = async () => {
+    M.instalarPermitido = await dialogo(T('Instalar aplicaciones desconocidas'),
+      T('Permite que Partes Ceiba instale sus actualizaciones. Solo hace falta una vez.'), T('Ahora no'), T('Permitir'));
+    M.alVolver();
+  };
+  // La app avisa del idioma elegido (la app Android lo usa para sus notificaciones)
+  M.cambiarIdioma = (id) => { Idioma.cambiar(id); reloj(); pintar(); };
   marco.addEventListener('load', () => { if (M.notifPermitidas === null) setTimeout(M.pedirNotif, 400); });
 
   // ---------------------------------------------------------------- Servicio de avisos (igual que AvisosService.java)
@@ -100,8 +109,8 @@
 
   // ---------------------------------------------------------------- Notificaciones
   const textoNotif = (n) => ({
-    tit: (n.rec ? 'Sigue pendiente: ' : 'Nuevo trabajo: ') + n.t.ubicacion,
-    txt: n.t.descripcion + (n.t.tipologia ? `  (${n.t.tipologia})` : ''),
+    tit: T(n.rec ? 'Sigue pendiente: {u}' : 'Nuevo trabajo: {u}', { u: n.t.ubicacion }),
+    txt: n.t.descripcion + (n.t.tipologia ? `  (${T(n.t.tipologia)})` : ''),
   });
   const htmlNotif = (n) => {
     const x = textoNotif(n);
@@ -146,9 +155,9 @@
     q('#campana').classList.toggle('oculto', !lista.length);
     q('#n-notif').textContent = lista.length || '';
     let html = '';
-    if (M.sesion) html += `<div class="n fija"><div class="notif-app"><i></i>Partes Ceiba</div><div class="notif-tit">Avisos de trabajos · ${esc(M.sesion.nombre)}</div><div class="notif-txt">${esc(M.estadoTxt)}</div></div>`;
+    if (M.sesion) html += `<div class="n fija"><div class="notif-app"><i></i>Partes Ceiba</div><div class="notif-tit">${esc(T('Avisos de trabajos · {n}', { n: M.sesion.nombre }))}</div><div class="notif-txt">${esc(T(M.estadoTxt))}</div></div>`;
     html += lista.map((n) => `<div class="n" data-id="${n.t.id}">${htmlNotif(n)}</div>`).join('');
-    q('#cortina-lista').innerHTML = html || '<div class="vacia">No hay notificaciones</div>';
+    q('#cortina-lista').innerHTML = html || `<div class="vacia">${T('No hay notificaciones')}</div>`;
     q('#bl-lista').innerHTML = lista.map((n) => `<div class="n" data-id="${n.t.id}">${htmlNotif(n)}</div>`).join('');
     document.querySelectorAll('.n[data-id]').forEach((el) => el.addEventListener('click', () => abrirTrabajo(Number(el.dataset.id))));
     q('#b-bloquear').textContent = M.bloqueado ? 'Desbloquear el móvil' : 'Bloquear el móvil';
