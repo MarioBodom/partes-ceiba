@@ -71,6 +71,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 2. Entra con su nombre y el PIN.
 3. Qué puede hacer:
     - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
+    - **Trabajos predeterminados:** arriba de la ventana de nuevo trabajo hay un buscador para elegir un trabajo que se repite (por ejemplo «Revisar aire acondicionado»). Rellena la descripción y la tipología; la ubicación se pone cada vez. Con **☆ Guardar como predeterminado** se añade a la lista lo que has escrito. La lista es la misma para todos los responsables y avisa si ya existe uno igual o parecido (sin fijarse en tildes, mayúsculas ni sinónimos como «AC» = «aire acondicionado»). En **Gestionar lista** se editan, se borran, se juntan los repetidos y se cambian los sinónimos.
     - **Lista de trabajos** con su estado, técnico y horas de inicio, fin y duración. Se actualiza sola en cuanto un técnico acepta, empieza o termina.
     - Arriba ve **qué técnicos están recibiendo avisos en ese momento** (🟢 app con avisos, 🟡 solo navegador, ⚪ desconectado).
     - Pulsando un trabajo puede **corregirlo**: cambiar el técnico, añadir un **compañero** (cuando lo hacen dos), cambiar el estado, el turno o las observaciones, o borrarlo.
@@ -135,7 +136,8 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 - **Copias de seguridad:** el servidor hace una copia diaria automática en `datos\copias\` (guarda las últimas 60). Conviene copiar de vez en cuando la carpeta `datos` a un pendrive o a otro PC.
 - **Código del hotel para los técnicos:** `"codigoTecnicos"` en `config.json` (por defecto `mant2026`; da igual mayúsculas o minúsculas). Cámbialo por uno vuestro antes de repartirlo. Si se cambia, a cada móvil se le pedirá el nuevo la próxima vez que entre. Si lo dejas vacío (`""`), no se pide código.
 - **Cambiar técnicos, PIN, tipologías o turnos:** edita `config.json` con el Bloc de notas, guarda y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador.
-  Los nombres de los técnicos deben ir entre comillas y separados por comas, por ejemplo: `"tecnicos": ["Lamine", "Lionel", "Eusebio", "Nelson", "Sene", "Maiuca"]`.
+  Al quitar a un técnico se le cierra la sesión en su móvil; sus trabajos antiguos conservan su nombre.
+  Los nombres de los técnicos deben ir entre comillas y separados por comas, por ejemplo: `"tecnicos": ["Eusebio", "Helder", "Lionel", "Maiuca", "Nelson", "Sana", "Sene"]`.
 - **Registro:** `datos\servidor.log` guarda quién entra, quién acepta cada trabajo, etc. Sirve para revisar problemas.
 - **Mover el servidor a otro PC:** copia toda la carpeta `C:\PartesCeiba` (con `datos`), ejecuta allí el instalador y cambia la dirección del servidor en cada móvil (en la pantalla de entrada de la app → «cambiar»).
 - **Actualizar la app más adelante:** la nueva versión debe firmarse con la misma firma que está en `android\firma\` (contraseña `partesceiba`). **No pierdas esa carpeta**; sin ella habría que desinstalar y reinstalar la app en todos los móviles.

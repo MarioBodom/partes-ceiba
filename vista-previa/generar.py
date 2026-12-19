@@ -23,6 +23,7 @@ def comun(clave):
 estilos = rd(f'{PUB}/estilos.css')
 ayudas = rd(f'{D}/ayudas.js')
 servidor = rd(f'{D}/servidor-demo.js')
+parecidos = rd(f'{PUB}/parecidos.js')
 def guard(js):  # cierra </script> accidental
     assert '</script' not in js
     return js
@@ -30,7 +31,7 @@ def guard(js):  # cierra </script> accidental
 # ---------------- Web de Joaquín
 resp_html = rd(f'{PUB}/responsable/index.html')
 resp_js = rd(f'{PUB}/responsable/responsable.js')
-resp_js = sub(resp_js, '!confirm(', '!await Dialogo.confirmar(', 3)
+resp_js = sub(resp_js, '!confirm(', '!await Dialogo.confirmar(', 5)
 resp_js = sub(resp_js, "location.href = `/api/exportar.csv?desde=${r.desde}&hasta=${r.hasta}&token=${encodeURIComponent(s.token)}`;", 'window.verCsv(r.desde, r.hasta);')
 web = f'''<!DOCTYPE html>
 <html lang="es">
@@ -83,6 +84,7 @@ web = f'''<!DOCTYPE html>
   <div class="botones"><button class="btn" id="demo-csv-cerrar">Cerrar</button><button class="btn btn-primario" id="demo-copiar">Copiar</button></div>
 </div></div>
 <script>{guard(ayudas)}</script>
+<script>{guard(parecidos)}</script>
 <script>{guard(servidor)}
 window.Demo = crearServidorDemo('demo_partes_datos_web');
 const fetchOriginal = window.fetch;

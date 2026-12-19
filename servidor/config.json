@@ -5,7 +5,7 @@
   "pinResponsable": "1234",
   "codigoTecnicos": "mant2026",
   "responsables": ["Joaquín"],
-  "tecnicos": ["Lamine", "Lionel", "Eusebio", "Nelson", "Sene", "Maiuca"],
+  "tecnicos": ["Eusebio", "Helder", "Lionel", "Maiuca", "Nelson", "Sana", "Sene"],
   "tipologias": ["Electricidad", "Fontanería", "Carpintería", "Pintura", "Albañilería", "Varios"],
   "turnos": [
     { "nombre": "Mañana", "desde": "07:00" },
