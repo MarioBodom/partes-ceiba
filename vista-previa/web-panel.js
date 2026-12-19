@@ -30,7 +30,8 @@
       let accion = '';
       if (t.estado === 'Pendiente') accion = `<select data-sel="${t.id}" aria-label="Técnico">${opciones}</select><button class="btn" data-id="${t.id}" data-e="Aprobado">acepta</button>`;
       if (t.estado === 'Aprobado') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} empieza</button>`;
-      if (t.estado === 'En progreso') accion = `<button class="btn" data-id="${t.id}" data-e="Completado" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} termina</button>`;
+      if (t.estado === 'En progreso') accion = `<button class="btn" data-id="${t.id}" data-e="Completado" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} termina</button><button class="btn" data-id="${t.id}" data-e="En pausa" data-t="${esc(t.tecnico)}">pausa</button>`;
+      if (t.estado === 'En pausa') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} reanuda</button>`;
       return `<div class="demo-fila"><div><b>#${t.id} ${esc(t.ubicacion)}</b> <span class="${Comun.claseEstado(t.estado)}">${esc(t.estado)}</span></div><div class="demo-acc">${accion}</div></div>`;
     }).join('') : '<p class="demo-nota">No hay trabajos abiertos. Crea uno con «+ Crear nuevo trabajo».</p>';
     q('#demo-trab').querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {

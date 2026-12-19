@@ -17,7 +17,14 @@
     turnos: [{ nombre: 'Mañana', desde: '07:00' }, { nombre: 'Tarde', desde: '15:00' }, { nombre: 'Noche', desde: '23:00' }],
     recordatorioMinutos: 10,
   };
-  const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'Completado'];
+  const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'En pausa', 'Completado'];
+  const segundosEntre = (a, b) => Math.max(0, Math.round((Date.parse(b.replace(' ', 'T')) - Date.parse(a.replace(' ', 'T'))) / 1000));
+  function tiempos(t) {
+    if (!t.hora_inicio) return { trabajo: null, pausa: 0 };
+    const fin = t.hora_fin || ahora();
+    const pausa = (t.pausa_seg || 0) + (t.pausado_en ? segundosEntre(t.pausado_en, fin) : 0);
+    return { trabajo: Math.max(0, segundosEntre(t.hora_inicio, fin) - pausa), pausa };
+  }
 
   function turnoDe(d = new Date()) {
     const ts = CONFIG.turnos.map((t) => { const [h, m] = t.desde.split(':').map(Number); return { nombre: t.nombre, min: h * 60 + m }; }).sort((a, b) => a.min - b.min);
@@ -39,11 +46,13 @@
       const tr = {
         id, departamento: 'Mantenimiento', fecha: fechaLocal(creado), turno: turnoDe(creado), ubicacion: o.ubic, descripcion: o.desc,
         tipologia: o.tipo || null, estado: o.estado || 'Pendiente', tecnico: o.tec || null, tecnico2: o.tec2 || null,
-        observaciones: o.obs || null, creado_por: 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null, actualizado_en: ahora(creado),
+        observaciones: o.obs || null, creado_por: 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null,
+        pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, actualizado_en: ahora(creado),
       };
       if (tr.estado !== 'Pendiente') { const a = hace(o.creado - (o.acepta || 3)); tr.aceptado_en = ahora(a); tr.turno = turnoDe(a); }
       if (o.inicio != null) tr.hora_inicio = ahora(hace(o.inicio));
       if (o.fin != null) tr.hora_fin = ahora(hace(o.fin));
+      if (o.pausadoHace != null) tr.pausado_en = ahora(hace(o.pausadoHace));
       tr.actualizado_en = tr.hora_fin || tr.hora_inicio || tr.aceptado_en || tr.creado_en;
       lista.push(tr);
     }
@@ -54,11 +63,12 @@
     t({ ubic: '125', desc: 'Colocar argollas de perchas', tipo: 'Carpintería', estado: 'Completado', tec: 'Maiuca', creado: D + 380, inicio: D + 360, fin: D + 330 });
     t({ ubic: '311', desc: 'Cambio de dos luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Lionel', creado: D + 300, inicio: D + 290, fin: D + 270 });
     t({ ubic: 'Bioko', desc: 'Llevar rollo de impresora', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: D + 250, inicio: D + 245, fin: D + 238 });
-    t({ ubic: '208', desc: 'Pintar marco de la puerta', tipo: 'Pintura', estado: 'Completado', tec: 'Maiuca', creado: D + 200, inicio: D + 150, fin: D + 60 });
+    t({ ubic: '208', desc: 'Pintar marco de la puerta', tipo: 'Pintura', estado: 'Completado', tec: 'Maiuca', creado: D + 200, inicio: D + 150, fin: D + 60, pausaMin: 20, pausas: 1, obs: 'Pausado para atender una fuga en la 305' });
     t({ ubic: 'Escalera de clientes', desc: 'Sustituir 6 luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Sana', creado: 200, inicio: 190, fin: 120 });
     t({ ubic: 'Piscina', desc: 'Reparar cama de piscina', tipo: 'Carpintería', estado: 'Completado', tec: 'Nelson', creado: 170, inicio: 160, fin: 110 });
     t({ ubic: '113', desc: 'Limpiar rejilla del aire acondicionado', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: 150, inicio: 140, fin: 125 });
     t({ ubic: 'Ascensores clientes', desc: 'Cambiar tapete completo', tipo: 'Varios', estado: 'Completado', tec: 'Eusebio', tec2: 'Nelson', creado: 130, inicio: 120, fin: 70 });
+    t({ ubic: '208', desc: 'Cambiar mecanismo de la cisterna', tipo: 'Fontanería', estado: 'En pausa', tec: 'Eusebio', creado: 95, inicio: 85, pausadoHace: 45, pausas: 1 });
     t({ ubic: '315', desc: 'Limpiar agua del techo del baño', tipo: 'Fontanería', estado: 'En progreso', tec: 'Eusebio', creado: 55, inicio: 40 });
     t({ ubic: 'Cocina', desc: 'Desatascar desagüe del fregadero', tipo: 'Fontanería', estado: 'Aprobado', tec: 'Lionel', creado: 20, acepta: 5 });
     t({ ubic: 'Lavandería', desc: 'Subir térmico de planchas', tipo: 'Electricidad', creado: 12 });
@@ -94,7 +104,7 @@
     const porId = (id) => datos.trabajos.find((t) => t.id === id);
     const copia = (t) => (t ? JSON.parse(JSON.stringify(t)) : t);
     const pendientes = () => datos.trabajos.filter((t) => t.estado === 'Pendiente').sort((a, b) => b.id - a.id).map(copia);
-    const ordenEstado = { Pendiente: 0, Aprobado: 1, 'En progreso': 2, Completado: 3 };
+    const ordenEstado = { Pendiente: 0, Aprobado: 1, 'En progreso': 2, 'En pausa': 3, Completado: 4 };
 
     // ---------------------------------------------------------- Tiempo real
     const clientes = new Set();
@@ -180,7 +190,8 @@
       if (tipologia && !CONFIG.tipologias.includes(tipologia)) tipologia = 'Varios';
       const d = new Date();
       const t = { id: ++datos.seq, departamento: 'Mantenimiento', fecha: fechaLocal(d), turno: turnoDe(d), ubicacion, descripcion, tipologia: tipologia || null,
-        estado: 'Pendiente', tecnico: null, tecnico2: null, observaciones: null, creado_por: quien, creado_en: ahora(d), aceptado_en: null, hora_inicio: null, hora_fin: null, actualizado_en: ahora(d) };
+        estado: 'Pendiente', tecnico: null, tecnico2: null, observaciones: null, creado_por: quien, creado_en: ahora(d), aceptado_en: null, hora_inicio: null, hora_fin: null,
+        pausado_en: null, pausa_seg: 0, pausas: 0, actualizado_en: ahora(d) };
       datos.trabajos.push(t);
       ultimoAviso.set(t.id, Date.now());
       const p = b.predeterminado && datos.predeterminados.find((x) => x.id === Number(b.predeterminado));
@@ -192,14 +203,23 @@
       const t = porId(id);
       if (!t) throw new ErrorApi(404, 'El trabajo no existe (puede que se haya borrado)');
       const ya = ahora();
+      let otros = [];
+      const pausar = (x) => Object.assign(x, { estado: 'En pausa', pausado_en: ya, pausas: (x.pausas || 0) + 1, actualizado_en: ya });
       switch (b.estado) {
         case 'Aprobado':
           if (t.estado !== 'Pendiente') throw new ErrorApi(409, t.tecnico ? `Este trabajo ya lo ha cogido ${t.tecnico}` : 'Este trabajo ya no está pendiente');
           Object.assign(t, { estado: 'Aprobado', tecnico: yo, turno: turnoDe(), aceptado_en: ya });
           break;
         case 'En progreso':
-          if (t.estado !== 'Aprobado' || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes empezar un trabajo aprobado y asignado a ti');
-          Object.assign(t, { estado: 'En progreso', hora_inicio: ya });
+          if (!['Aprobado', 'En pausa'].includes(t.estado) || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes empezar o reanudar un trabajo asignado a ti');
+          if (t.estado === 'En pausa') Object.assign(t, { estado: 'En progreso', pausa_seg: (t.pausa_seg || 0) + segundosEntre(t.pausado_en, ya), pausado_en: null });
+          else Object.assign(t, { estado: 'En progreso', hora_inicio: ya });
+          otros = datos.trabajos.filter((x) => x.id !== id && x.tecnico === yo && x.estado === 'En progreso');
+          otros.forEach(pausar);
+          break;
+        case 'En pausa':
+          if (t.estado !== 'En progreso' || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes pausar un trabajo en progreso y asignado a ti');
+          pausar(t);
           break;
         case 'Completado':
           if (t.estado !== 'En progreso' || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes completar un trabajo en progreso y asignado a ti');
@@ -215,8 +235,9 @@
           throw new ErrorApi(400, 'Estado no válido');
       }
       t.actualizado_en = ya;
+      for (const x of otros) evento('actualizado', x);
       evento(t.estado === 'Pendiente' ? 'nuevo' : 'actualizado', t);
-      return copia(t);
+      return { ...copia(t), pausados: otros.map((x) => x.id) };
     }
 
     // Trabajos predeterminados (igual que server.js; usa parecidos.js, que la vista previa carga antes)
@@ -268,8 +289,8 @@
           if (vista === 'mios') {
             const hace7 = fechaLocal(new Date(Date.now() - 7 * 86400000));
             return datos.trabajos
-              .filter((t) => (t.tecnico === s.nombre || t.tecnico2 === s.nombre) && (t.estado === 'Aprobado' || t.estado === 'En progreso' || t.fecha >= hace7))
-              .sort((a, b) => ({ 'En progreso': 0, Aprobado: 1 }[a.estado] ?? 2) - ({ 'En progreso': 0, Aprobado: 1 }[b.estado] ?? 2) || b.id - a.id)
+              .filter((t) => (t.tecnico === s.nombre || t.tecnico2 === s.nombre) && (['Aprobado', 'En progreso', 'En pausa'].includes(t.estado) || t.fecha >= hace7))
+              .sort((a, b) => ({ 'En progreso': 0, 'En pausa': 1, Aprobado: 2 }[a.estado] ?? 3) - ({ 'En progreso': 0, 'En pausa': 1, Aprobado: 2 }[b.estado] ?? 3) || b.id - a.id)
               .map(copia);
           }
           return pendientes();
@@ -309,13 +330,16 @@
           if (b.tecnico2 !== undefined) { const t2 = valido(b.tecnico2, t.tecnico2); c.tecnico2 = t2 && t2 !== c.tecnico ? t2 : null; }
           if (b.estado !== undefined && ESTADOS.includes(b.estado)) c.estado = b.estado;
           const ya = ahora();
-          if (c.estado === 'Pendiente') Object.assign(c, { tecnico: null, tecnico2: null, aceptado_en: null, hora_inicio: null, hora_fin: null });
+          const sinHoras = () => Object.assign(c, { hora_inicio: null, hora_fin: null, pausado_en: null, pausa_seg: 0, pausas: 0 });
+          const cerrarPausa = () => { if (c.pausado_en) { c.pausa_seg = (c.pausa_seg || 0) + segundosEntre(c.pausado_en, ya); c.pausado_en = null; } };
+          if (c.estado === 'Pendiente') { Object.assign(c, { tecnico: null, tecnico2: null, aceptado_en: null }); sinHoras(); }
           else {
             if (!c.tecnico) throw new ErrorApi(400, `Para poner el estado "${c.estado}" hay que elegir un técnico`);
             if (!c.aceptado_en) c.aceptado_en = ya;
-            if (c.estado === 'Aprobado') { c.hora_inicio = null; c.hora_fin = null; }
-            if (c.estado === 'En progreso') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; }
-            if (c.estado === 'Completado') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = c.hora_fin || ya; }
+            if (c.estado === 'Aprobado') sinHoras();
+            if (c.estado === 'En progreso') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; cerrarPausa(); }
+            if (c.estado === 'En pausa') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; if (!c.pausado_en) { c.pausado_en = ya; c.pausas = (c.pausas || 0) + 1; } }
+            if (c.estado === 'Completado') { c.hora_inicio = c.hora_inicio || ya; cerrarPausa(); c.hora_fin = c.hora_fin || ya; }
           }
           c.actualizado_en = ya;
           Object.assign(t, c);
@@ -372,8 +396,14 @@
       const f = (x) => { if (!x) return ''; const [a, m, d] = x.split('-'); return `${d}/${m}/${a}`; };
       const h = (x) => (x ? x.slice(11, 16) : '');
       const filas = datos.trabajos.filter((t) => t.fecha >= desde && t.fecha <= hasta).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id));
-      return [['Fecha', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Hora inicio', 'Hora final', 'Estado', 'Tipología', 'Observaciones']]
-        .concat(filas.map((t) => [f(t.fecha), t.turno, [t.tecnico, t.tecnico2].filter(Boolean).join('/'), t.ubicacion, t.descripcion, h(t.hora_inicio), h(t.hora_fin), t.estado, t.tipologia, t.observaciones].map((v) => (v == null ? '' : String(v)))));
+      return [['Fecha', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Hora inicio', 'Hora final', 'Estado', 'Tipología', 'Observaciones', 'Duración (min)', 'Pausas (min)']]
+        .concat(filas.map((t) => {
+          const tt = tiempos(t);
+          const dur = t.hora_fin && tt.trabajo != null ? Math.round(tt.trabajo / 60) : '';
+          const pau = t.hora_inicio && tt.pausa ? Math.round(tt.pausa / 60) : '';
+          return [f(t.fecha), t.turno, [t.tecnico, t.tecnico2].filter(Boolean).join('/'), t.ubicacion, t.descripcion, h(t.hora_inicio), h(t.hora_fin), t.estado, t.tipologia, t.observaciones, dur, pau]
+            .map((v) => (v == null ? '' : String(v)));
+        }));
     }
     function exportarCsv(desde, hasta) {
       const celda = (s) => (/[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);

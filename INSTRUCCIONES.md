@@ -72,10 +72,11 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 3. Qué puede hacer:
     - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
     - **Trabajos predeterminados:** arriba de la ventana de nuevo trabajo hay un buscador para elegir un trabajo que se repite (por ejemplo «Revisar aire acondicionado»). Rellena la descripción y la tipología; la ubicación se pone cada vez. Con **☆ Guardar como predeterminado** se añade a la lista lo que has escrito. La lista es la misma para todos los responsables y avisa si ya existe uno igual o parecido (sin fijarse en tildes, mayúsculas ni sinónimos como «AC» = «aire acondicionado»). En **Gestionar lista** se editan, se borran, se juntan los repetidos y se cambian los sinónimos.
-    - **Lista de trabajos** con su estado, técnico y horas de inicio, fin y duración. Se actualiza sola en cuanto un técnico acepta, empieza o termina.
+    - **Lista de trabajos** con su estado, técnico y horas de inicio, fin y duración. Se actualiza sola en cuanto un técnico acepta, empieza, pausa o termina.
+    - **Duración = tiempo trabajado sin contar las pausas.** En los trabajos en marcha va contando sola (⏱ en progreso, ⏸ en pausa) y debajo sale el tiempo que estuvo en pausa. Arriba a la derecha, **Tiempo trabajado** suma lo que se ve en la lista: eligiendo un técnico o un periodo se ve el total de ese técnico o de esos días.
     - Arriba ve **qué técnicos están recibiendo avisos en ese momento** (🟢 app con avisos, 🟡 solo navegador, ⚪ desconectado).
     - Pulsando un trabajo puede **corregirlo**: cambiar el técnico, añadir un **compañero** (cuando lo hacen dos), cambiar el estado, el turno o las observaciones, o borrarlo.
-    - **Exportar a Excel:** descarga los trabajos del periodo elegido con las mismas columnas del Excel actual (Fecha, Turno, Nombre del Técnico, Área / Ubicación, Descripción, Hora inicio, Hora final, Estado, Tipología, Observaciones).
+    - **Exportar a Excel:** descarga los trabajos del periodo elegido con las mismas columnas del Excel actual (Fecha, Turno, Nombre del Técnico, Área / Ubicación, Descripción, Hora inicio, Hora final, Estado, Tipología, Observaciones) y dos más al final: **Duración (min)** sin pausas y **Pausas (min)**, en números para poder sumarlas en Excel.
 
 Joaquín también puede abrir esa misma dirección desde su iPhone (dentro del WiFi del hotel) para ver y crear trabajos; lo único que no tendrá en el iPhone son los avisos con el móvil bloqueado.
 
@@ -113,9 +114,11 @@ Algunas marcas cierran las apps en segundo plano aunque se haya permitido la bat
 3. **✋ Aceptar este trabajo** → pasa a **Aprobado** y queda asignado a ti. A los demás se les quita el aviso y ya no pueden cogerlo.
     Si dos lo pulsan a la vez, solo uno se lo queda; al otro le sale «Este trabajo ya lo ha cogido…».
 4. Cuando vayas a empezarlo: **▶ Empezar** → **En progreso** (se guarda la **hora de inicio**).
-5. Al acabar: escribe observaciones si hace falta y pulsa **✔ Marcar como completado** (se guarda la **hora final**).
-6. Si aceptaste uno por error y aún no lo has empezado: **Devolver**. Vuelve a Pendiente y se avisa otra vez a todos.
-7. **Al terminar el turno: Salir.** Con la sesión cerrada ya no llegan avisos (por ejemplo, en los días libres).
+5. Si sale algo urgente a mitad: **⏸ Pausar** → **En pausa**. Mientras está en pausa no cuenta el tiempo. Para seguir: **▶ Reanudar el trabajo**.
+    Si empiezas o reanudas otro trabajo sin pausar el que tenías en marcha, ese se pone en pausa solo (nadie hace dos a la vez).
+6. Al acabar: escribe observaciones si hace falta y pulsa **✔ Marcar como completado** (se guarda la **hora final**).
+7. Si aceptaste uno por error y aún no lo has empezado: **Devolver**. Vuelve a Pendiente y se avisa otra vez a todos.
+8. **Al terminar el turno: Salir.** Con la sesión cerrada ya no llegan avisos (por ejemplo, en los días libres).
 
 Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos por hacer y los completados de los últimos 7 días). El técnico solo puede cambiar el estado; el resto de datos los corrige Joaquín.
 

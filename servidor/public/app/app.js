@@ -205,13 +205,28 @@ function pintarContadores() {
   cm.classList.toggle('oculto', !abiertos);
 }
 
+// Tiempo trabajado sin contar las pausas. En los trabajos abiertos va contando solo (cada 30 s).
+function textoCrono(t) {
+  const { trabajo } = C.tiempos(t);
+  return trabajo == null ? '' : `${t.estado === 'En pausa' ? '⏸️' : '⏱️'} ${C.textoMin(trabajo)}`;
+}
+const crono = (t) => (t.hora_inicio ? `<span data-crono="${t.id}">${textoCrono(t)}</span>` : '');
+let detalleT = null;
+setInterval(() => {
+  document.querySelectorAll('[data-crono]').forEach((el) => {
+    const id = Number(el.dataset.crono);
+    const t = detalleT && detalleT.id === id ? detalleT : pendientes.concat(mios).find((x) => x.id === id);
+    if (t) el.textContent = textoCrono(t);
+  });
+}, 30000);
+
 function tarjeta(t) {
   const est = t.estado.replace(/\s+/g, '-');
   const quien = t.tecnico ? `<span>👷 ${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' + '))}</span>` : '';
   return `<div class="tarjeta b-${est}" data-id="${t.id}">
     <div class="fila"><span class="ubic">${C.esc(t.ubicacion)}</span><span class="${C.claseEstado(t.estado)}">${C.esc(t.estado)}</span></div>
     <div class="desc">${C.esc(t.descripcion)}</div>
-    <div class="meta"><span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(t.tipologia)}</span>` : ''}${quien}</div>
+    <div class="meta"><span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(t.tipologia)}</span>` : ''}${quien}${crono(t)}</div>
   </div>`;
 }
 
@@ -242,6 +257,7 @@ async function pintarDetalle() {
       return;
     }
   }
+  detalleT = t;
   const yo = C.sesion().nombre;
   const esMio = t.tecnico === yo;
   $('#titulo').textContent = 'Trabajo #' + t.id;
@@ -255,7 +271,12 @@ async function pintarDetalle() {
   } else if (esMio && t.estado === 'En progreso') {
     acciones = `<div class="campo"><label for="obs">Observaciones (opcional)</label>
       <textarea id="obs" placeholder="Material usado, incidencias…">${C.esc(t.observaciones || '')}</textarea></div>
-      <button class="btn btn-verde btn-grande" data-estado="Completado">✔ Marcar como completado</button>`;
+      <button class="btn btn-verde btn-grande" data-estado="Completado">✔ Marcar como completado</button>
+      <button class="btn btn-naranja" data-estado="En pausa">⏸️ Pausar (sale algo urgente)</button>
+      <p class="nota-pausa">Mientras está en pausa no cuenta el tiempo.</p>`;
+  } else if (esMio && t.estado === 'En pausa') {
+    acciones = `<button class="btn btn-azul btn-grande" data-estado="En progreso">▶ Reanudar el trabajo</button>
+      <p class="nota-pausa">En pausa desde las ${C.hora(t.pausado_en)}. El tiempo no cuenta hasta que lo reanudes.</p>`;
   } else if (!esMio && t.estado !== 'Completado') {
     acciones = `<div class="vacio" style="padding:8px">Este trabajo lo tiene ${C.esc(t.tecnico)}.</div>`;
   }
@@ -268,7 +289,12 @@ async function pintarDetalle() {
   ];
   if (t.tipologia) datos.push(['Tipología', `<div class="val">${C.esc(t.tipologia)}</div>`]);
   if (t.hora_inicio) datos.push(['Hora inicio', `<div class="val">${C.fechaHora(t.hora_inicio)}</div>`]);
-  if (t.hora_fin) datos.push(['Hora final', `<div class="val">${C.fechaHora(t.hora_fin)} (${C.duracion(t.hora_inicio, t.hora_fin)})</div>`]);
+  if (t.hora_fin) datos.push(['Hora final', `<div class="val">${C.fechaHora(t.hora_fin)}</div>`]);
+  if (t.hora_inicio) {
+    const { pausa } = C.tiempos(t);
+    const pausas = t.pausas ? ` · ${t.pausas === 1 ? '1 pausa' : t.pausas + ' pausas'} (${C.textoMin(pausa)})` : '';
+    datos.push(['Tiempo trabajado', `<div class="val"><b data-crono="${t.id}">${textoCrono(t)}</b>${pausas}</div>`]);
+  }
   if (t.observaciones && !(esMio && t.estado === 'En progreso')) datos.push(['Observaciones', `<div class="val">${C.esc(t.observaciones)}</div>`]);
 
   cont.innerHTML = `<div class="bloque">${datos.map(([e, v]) => `<div class="dato"><div class="etq">${e}</div>${v}</div>`).join('')}</div>
@@ -284,10 +310,15 @@ async function cambiarEstado(t, estado, boton) {
   if (estado === 'Completado' && obs) cuerpo.observaciones = obs.value;
   boton.disabled = true;
   try {
-    await C.api('POST', `/api/trabajos/${t.id}/estado`, cuerpo);
+    const r = await C.api('POST', `/api/trabajos/${t.id}/estado`, cuerpo);
     if (nativo) try { nativo.quitarAviso(t.id); } catch { /* */ }
-    const textos = { Aprobado: 'Trabajo aceptado. Lo tienes en «Mis trabajos».', 'En progreso': 'Trabajo empezado. Hora de inicio guardada.', Completado: 'Trabajo completado. ¡Gracias!', Pendiente: 'Trabajo devuelto.' };
-    C.toast(textos[estado]);
+    const textos = { Aprobado: 'Trabajo aceptado. Lo tienes en «Mis trabajos».', 'En progreso': 'Trabajo empezado. Hora de inicio guardada.',
+      'En pausa': 'Trabajo en pausa. El tiempo no cuenta hasta que lo reanudes.', Completado: 'Trabajo completado. ¡Gracias!', Pendiente: 'Trabajo devuelto.' };
+    let txt = estado === 'En progreso' && t.estado === 'En pausa' ? 'Trabajo reanudado.' : textos[estado];
+    // Si tenía otro trabajo en progreso, el servidor lo ha puesto en pausa
+    const pausados = ((r && r.pausados) || []).map((id) => mios.find((x) => x.id === id)).filter(Boolean);
+    if (pausados.length) txt += ` «${pausados.map((x) => x.ubicacion).join('», «')}» queda en pausa.`;
+    C.toast(txt, pausados.length ? 6000 : 3500);
     if (estado === 'Aprobado') pestana = 'mios';
     if (estado === 'Completado' || estado === 'Pendiente') { location.hash = ''; }
     await cargar();
