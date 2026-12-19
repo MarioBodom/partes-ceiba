@@ -131,7 +131,30 @@ db.exec(`
     nombre         TEXT NOT NULL,
     actualizado_en TEXT NOT NULL
   );
+  -- Trabajos predeterminados (plantillas): una lista común para todos los responsables
+  CREATE TABLE IF NOT EXISTS predeterminados (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre         TEXT NOT NULL,
+    tipologia      TEXT,
+    descripcion    TEXT NOT NULL,
+    usos           INTEGER NOT NULL DEFAULT 0,
+    ultimo_uso     TEXT,
+    creado_por     TEXT,
+    creado_en      TEXT NOT NULL,
+    actualizado_en TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS ajustes (
+    clave TEXT PRIMARY KEY,
+    valor TEXT NOT NULL
+  );
 `);
+
+// Si se quita a un técnico de config.json, su sesión deja de valer (no puede seguir usando la app)
+{
+  const marcas = config.tecnicos.map(() => '?').join(',');
+  const r = db.prepare(`DELETE FROM sesiones WHERE rol = 'tecnico'${marcas ? ` AND nombre NOT IN (${marcas})` : ''}`).run(...config.tecnicos);
+  if (r.changes) console.log(`   Sesiones cerradas de técnicos que ya no están en config.json: ${r.changes}`);
+}
 
 const q = {
   insertar: db.prepare(`INSERT INTO trabajos
@@ -161,6 +184,27 @@ const q = {
   iphonesTecnicos: db.prepare(`SELECT d.apns, d.sesion, d.nombre FROM dispositivos_ios d
      JOIN sesiones s ON s.token = d.sesion WHERE s.rol = 'tecnico'`),
 };
+
+// ---------------------------------------------------------------- Trabajos predeterminados
+const qp = {
+  todos: db.prepare('SELECT * FROM predeterminados ORDER BY usos DESC, nombre COLLATE NOCASE'),
+  porId: db.prepare('SELECT * FROM predeterminados WHERE id = ?'),
+  insertar: db.prepare(`INSERT INTO predeterminados (nombre, tipologia, descripcion, creado_por, creado_en, actualizado_en)
+    VALUES (?, ?, ?, ?, ?, ?)`),
+  actualizar: db.prepare('UPDATE predeterminados SET nombre = ?, tipologia = ?, descripcion = ?, actualizado_en = ? WHERE id = ?'),
+  borrar: db.prepare('DELETE FROM predeterminados WHERE id = ?'),
+  usar: db.prepare('UPDATE predeterminados SET usos = usos + 1, ultimo_uso = ? WHERE id = ?'),
+  sumarUsos: db.prepare(`UPDATE predeterminados SET usos = usos + ?, ultimo_uso = MAX(COALESCE(ultimo_uso, ''), COALESCE(?, '')),
+    actualizado_en = ? WHERE id = ?`),
+  ajuste: db.prepare('SELECT valor FROM ajustes WHERE clave = ?'),
+  guardarAjuste: db.prepare('INSERT INTO ajustes (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor'),
+};
+const Parecidos = require('./public/parecidos.js');
+function sinonimos() {
+  const r = qp.ajuste.get('sinonimos');
+  return r ? r.valor : Parecidos.SINONIMOS_DEFECTO;
+}
+let comparador = Parecidos.crear(sinonimos());
 
 // ---------------------------------------------------------------- Avisos a iPhone (APNs)
 const apns = require('./apns').crear(config.apns, BASE, log);
@@ -500,6 +544,7 @@ async function api(req, res, url) {
     const t = q.porId.get(r.lastInsertRowid);
     ultimoAviso.set(t.id, Date.now());
     log(`Nuevo trabajo #${t.id} (${t.ubicacion}) creado por ${sesion.nombre}`);
+    if (b.predeterminado && qp.usar.run(ahora(ya), Number(b.predeterminado)).changes) avisarPredeterminados();
     eventoTrabajo('nuevo', t);
     return responder(res, 201, t);
   }
@@ -562,8 +607,13 @@ async function api(req, res, url) {
       if (b.tipologia !== undefined) c.tipologia = config.tipologias.includes(b.tipologia) ? b.tipologia : null;
       if (b.observaciones !== undefined) c.observaciones = texto(b.observaciones) || null;
       if (b.turno !== undefined) c.turno = texto(b.turno, 40) || null;
-      if (b.tecnico !== undefined) c.tecnico = config.tecnicos.includes(b.tecnico) ? b.tecnico : null;
-      if (b.tecnico2 !== undefined) c.tecnico2 = config.tecnicos.includes(b.tecnico2) && b.tecnico2 !== c.tecnico ? b.tecnico2 : null;
+      // Vale un técnico de la lista o el que ya tenía el trabajo (aunque ya no esté en config.json)
+      const valido = (n, antes) => (n && (config.tecnicos.includes(n) || n === antes) ? n : null);
+      if (b.tecnico !== undefined) c.tecnico = valido(b.tecnico, actual.tecnico);
+      if (b.tecnico2 !== undefined) {
+        const t2 = valido(b.tecnico2, actual.tecnico2);
+        c.tecnico2 = t2 && t2 !== c.tecnico ? t2 : null;
+      }
       if (b.estado !== undefined && ESTADOS.includes(b.estado)) c.estado = b.estado;
       const ya = ahora();
       if (c.estado === 'Pendiente') {
@@ -599,7 +649,77 @@ async function api(req, res, url) {
     }
   }
 
+  // --- Trabajos predeterminados (solo responsables)
+  if (ruta === '/api/predeterminados' && m === 'GET') {
+    exigir(sesion, 'responsable');
+    return responder(res, 200, { lista: qp.todos.all(), sinonimos: sinonimos() });
+  }
+  if (ruta === '/api/predeterminados' && m === 'POST') {
+    exigir(sesion, 'responsable');
+    const d = datosPredeterminado(await leerCuerpo(req), null);
+    const ya = ahora();
+    const r = qp.insertar.run(d.nombre, d.tipologia, d.descripcion, sesion.nombre, ya, ya);
+    log(`Predeterminado «${d.nombre}» creado por ${sesion.nombre}`);
+    avisarPredeterminados();
+    return responder(res, 201, qp.porId.get(r.lastInsertRowid));
+  }
+  const mP = ruta.match(/^\/api\/predeterminados\/(\d+)(\/juntar)?$/);
+  if (mP) {
+    exigir(sesion, 'responsable');
+    const id = Number(mP[1]);
+    const actual = qp.porId.get(id);
+    if (!actual) throw new ErrorApi(404, 'Ese trabajo predeterminado ya no existe (puede que lo haya borrado otro responsable)');
+    if (!mP[2] && m === 'PUT') {
+      const d = datosPredeterminado(await leerCuerpo(req), id);
+      qp.actualizar.run(d.nombre, d.tipologia, d.descripcion, ahora(), id);
+      log(`Predeterminado #${id} «${d.nombre}» editado por ${sesion.nombre}`);
+      avisarPredeterminados();
+      return responder(res, 200, qp.porId.get(id));
+    }
+    if (!mP[2] && m === 'DELETE') {
+      qp.borrar.run(id);
+      log(`Predeterminado #${id} «${actual.nombre}» borrado por ${sesion.nombre}`);
+      avisarPredeterminados();
+      return responder(res, 200, { ok: true });
+    }
+    if (mP[2] && m === 'POST') {  // juntar: se queda este y se borra el otro, sumando sus usos
+      const b = await leerCuerpo(req);
+      const otro = qp.porId.get(Number(b.con));
+      if (!otro || otro.id === id) throw new ErrorApi(400, 'Elige otro trabajo predeterminado para juntar');
+      qp.sumarUsos.run(otro.usos, otro.ultimo_uso, ahora(), id);
+      qp.borrar.run(otro.id);
+      log(`Predeterminado «${otro.nombre}» juntado en «${actual.nombre}» por ${sesion.nombre}`);
+      avisarPredeterminados();
+      return responder(res, 200, qp.porId.get(id));
+    }
+  }
+  if (ruta === '/api/sinonimos' && m === 'PUT') {
+    exigir(sesion, 'responsable');
+    const b = await leerCuerpo(req);
+    const t = String(b.texto == null ? '' : b.texto).replace(/\r/g, '').slice(0, 5000).trim();
+    qp.guardarAjuste.run('sinonimos', t);
+    comparador = Parecidos.crear(t);
+    log(`Sinónimos cambiados por ${sesion.nombre}`);
+    avisarPredeterminados();
+    return responder(res, 200, { ok: true });
+  }
+
   throw new ErrorApi(404, 'Ruta no encontrada');
+}
+
+// Valida nombre, tipología y descripción, y no deja guardar el mismo trabajo con otro nombre
+function datosPredeterminado(b, id) {
+  const nombre = texto(b.nombre, 60);
+  const descripcion = texto(b.descripcion);
+  const tipologia = config.tipologias.includes(b.tipologia) ? b.tipologia : null;
+  if (!nombre) throw new ErrorApi(400, 'Ponle un nombre para la lista');
+  if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
+  const { mismo } = comparador.comprobar(qp.todos.all(), nombre, '', id);
+  if (mismo) throw new ErrorApi(409, `Ya existe «${mismo.nombre}»: es el mismo trabajo con otro nombre`);
+  return { nombre, tipologia, descripcion };
+}
+function avisarPredeterminados() {
+  difundir({ tipo: 'predeterminados' }, (c) => c.sesion.rol === 'responsable');
 }
 
 // ---------------------------------------------------------------- Servidor

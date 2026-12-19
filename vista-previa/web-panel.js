@@ -11,8 +11,8 @@
   });
 
   // Al empezar, cuatro técnicos tienen la app con la sesión iniciada
-  for (const n of ['Lamine', 'Nelson', 'Sene', 'Maiuca']) Demo.appConectada(n, true);
-  const conApp = new Set(['Lamine', 'Nelson', 'Sene', 'Maiuca']);
+  const conApp = new Set(['Helder', 'Nelson', 'Sene', 'Maiuca']);
+  for (const n of conApp) Demo.appConectada(n, true);
   const pin = q('#login-pin');
   if (pin) pin.value = '1234';
 

@@ -12,7 +12,7 @@
     pinResponsable: '1234',
     codigoTecnicos: 'mant2026',
     responsables: ['Joaquín'],
-    tecnicos: ['Lamine', 'Lionel', 'Eusebio', 'Nelson', 'Sene', 'Maiuca'],
+    tecnicos: ['Eusebio', 'Helder', 'Lionel', 'Maiuca', 'Nelson', 'Sana', 'Sene'],
     tipologias: ['Electricidad', 'Fontanería', 'Carpintería', 'Pintura', 'Albañilería', 'Varios'],
     turnos: [{ nombre: 'Mañana', desde: '07:00' }, { nombre: 'Tarde', desde: '15:00' }, { nombre: 'Noche', desde: '23:00' }],
     recordatorioMinutos: 10,
@@ -50,12 +50,12 @@
     const D = 1440;
     t({ ubic: 'Cocina', desc: 'Revisar campana extractora, hace ruido', tipo: 'Varios', estado: 'Completado', tec: 'Nelson', creado: 2 * D + 300, inicio: 2 * D + 280, fin: 2 * D + 240 });
     t({ ubic: '402', desc: 'Sellar plato de ducha', tipo: 'Albañilería', estado: 'Completado', tec: 'Eusebio', creado: 2 * D + 200, inicio: 2 * D + 190, fin: 2 * D + 120, obs: 'Silicona blanca, dejar secar 24 h antes de usar' });
-    t({ ubic: 'Economato', desc: 'Sustituir 1 luz', tipo: 'Electricidad', estado: 'Completado', tec: 'Lamine', creado: D + 420, inicio: D + 410, fin: D + 395 });
+    t({ ubic: 'Economato', desc: 'Sustituir 1 luz', tipo: 'Electricidad', estado: 'Completado', tec: 'Helder', creado: D + 420, inicio: D + 410, fin: D + 395 });
     t({ ubic: '125', desc: 'Colocar argollas de perchas', tipo: 'Carpintería', estado: 'Completado', tec: 'Maiuca', creado: D + 380, inicio: D + 360, fin: D + 330 });
     t({ ubic: '311', desc: 'Cambio de dos luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Lionel', creado: D + 300, inicio: D + 290, fin: D + 270 });
     t({ ubic: 'Bioko', desc: 'Llevar rollo de impresora', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: D + 250, inicio: D + 245, fin: D + 238 });
     t({ ubic: '208', desc: 'Pintar marco de la puerta', tipo: 'Pintura', estado: 'Completado', tec: 'Maiuca', creado: D + 200, inicio: D + 150, fin: D + 60 });
-    t({ ubic: 'Escalera de clientes', desc: 'Sustituir 6 luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Lamine', creado: 200, inicio: 190, fin: 120 });
+    t({ ubic: 'Escalera de clientes', desc: 'Sustituir 6 luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Sana', creado: 200, inicio: 190, fin: 120 });
     t({ ubic: 'Piscina', desc: 'Reparar cama de piscina', tipo: 'Carpintería', estado: 'Completado', tec: 'Nelson', creado: 170, inicio: 160, fin: 110 });
     t({ ubic: '113', desc: 'Limpiar rejilla del aire acondicionado', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: 150, inicio: 140, fin: 125 });
     t({ ubic: 'Ascensores clientes', desc: 'Cambiar tapete completo', tipo: 'Varios', estado: 'Completado', tec: 'Eusebio', tec2: 'Nelson', creado: 130, inicio: 120, fin: 70 });
@@ -63,7 +63,19 @@
     t({ ubic: 'Cocina', desc: 'Desatascar desagüe del fregadero', tipo: 'Fontanería', estado: 'Aprobado', tec: 'Lionel', creado: 20, acepta: 5 });
     t({ ubic: 'Lavandería', desc: 'Subir térmico de planchas', tipo: 'Electricidad', creado: 12 });
     t({ ubic: '507', desc: 'Puerta de entrada bloqueada, el cliente no puede entrar', tipo: 'Carpintería', creado: 4 });
-    return { trabajos: lista, seq: id, sesiones: {} };
+    // Trabajos predeterminados de ejemplo (los dos del aire acondicionado salen como posibles repetidos)
+    const dia = (n) => ahora(new Date(ya - n * D * 60000));
+    let pid = 0;
+    const pred = [
+      ['Revisar aire acondicionado', 'Electricidad', 'Revisar el aire acondicionado: que enfríe bien, mando, ruidos y goteo. Limpiar filtros si están sucios.', 14, 2],
+      ['Cambiar bombillas fundidas', 'Electricidad', 'Revisar todas las luces y cambiar las bombillas fundidas.', 9, 1],
+      ['Revisar grifos y desagües', 'Fontanería', 'Comprobar que no gotean grifos, ducha ni cisterna y que los desagües tragan bien.', 7, 3],
+      ['Revisar cerradura de la puerta', 'Carpintería', 'Comprobar que la puerta cierra bien y que la cerradura abre con la tarjeta.', 4, 4],
+      ['Repasar pintura', 'Pintura', 'Repasar con pintura golpes y marcas en paredes y puertas.', 3, 8],
+      ['Mirar el A/A', 'Varios', 'El cliente dice que el aire no enfría.', 2, 5],
+    ].map(([nombre, tipologia, descripcion, usos, hace]) => ({ id: ++pid, nombre, tipologia, descripcion, usos, ultimo_uso: dia(hace),
+      creado_por: 'Joaquín', creado_en: dia(20), actualizado_en: dia(20) }));
+    return { trabajos: lista, seq: id, sesiones: {}, predeterminados: pred, seqPred: pid, sinonimos: null };
   }
 
   class ErrorApi extends Error { constructor(status, m) { super(m); this.status = status; } }
@@ -73,6 +85,7 @@
     let datos;
     try { datos = JSON.parse(Almacen.getItem(clave)); } catch { datos = null; }
     if (!datos || !Array.isArray(datos.trabajos)) datos = ejemplo();
+    if (!Array.isArray(datos.predeterminados)) { const e = ejemplo(); Object.assign(datos, { predeterminados: e.predeterminados, seqPred: e.seqPred, sinonimos: null }); }
     const guardar = () => { try { Almacen.setItem(clave, JSON.stringify(datos)); } catch { /* sin almacenamiento */ } };
     guardar();
 
@@ -170,6 +183,8 @@
         estado: 'Pendiente', tecnico: null, tecnico2: null, observaciones: null, creado_por: quien, creado_en: ahora(d), aceptado_en: null, hora_inicio: null, hora_fin: null, actualizado_en: ahora(d) };
       datos.trabajos.push(t);
       ultimoAviso.set(t.id, Date.now());
+      const p = b.predeterminado && datos.predeterminados.find((x) => x.id === Number(b.predeterminado));
+      if (p) { p.usos++; p.ultimo_uso = ahora(d); avisarPredeterminados(); }
       evento('nuevo', t);
       return copia(t);
     }
@@ -202,6 +217,20 @@
       t.actualizado_en = ya;
       evento(t.estado === 'Pendiente' ? 'nuevo' : 'actualizado', t);
       return copia(t);
+    }
+
+    // Trabajos predeterminados (igual que server.js; usa parecidos.js, que la vista previa carga antes)
+    const sinonimos = () => (datos.sinonimos == null ? Parecidos.SINONIMOS_DEFECTO : datos.sinonimos);
+    const predOrdenados = () => datos.predeterminados.slice().sort((a, b) => b.usos - a.usos || a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })).map(copia);
+    function avisarPredeterminados() { difundir({ tipo: 'predeterminados' }, (c) => c.sesion.rol === 'responsable'); cambio(); }
+    function datosPredeterminado(b, id) {
+      const nombre = texto(b.nombre, 60), descripcion = texto(b.descripcion);
+      const tipologia = CONFIG.tipologias.includes(b.tipologia) ? b.tipologia : null;
+      if (!nombre) throw new ErrorApi(400, 'Ponle un nombre para la lista');
+      if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
+      const { mismo } = Parecidos.crear(sinonimos()).comprobar(predOrdenados(), nombre, '', id);
+      if (mismo) throw new ErrorApi(409, `Ya existe «${mismo.nombre}»: es el mismo trabajo con otro nombre`);
+      return { nombre, tipologia, descripcion };
     }
 
     function api(m, ruta, q, b, token) {
@@ -275,8 +304,9 @@
           if (b.tipologia !== undefined) c.tipologia = CONFIG.tipologias.includes(b.tipologia) ? b.tipologia : null;
           if (b.observaciones !== undefined) c.observaciones = texto(b.observaciones) || null;
           if (b.turno !== undefined) c.turno = texto(b.turno, 40) || null;
-          if (b.tecnico !== undefined) c.tecnico = CONFIG.tecnicos.includes(b.tecnico) ? b.tecnico : null;
-          if (b.tecnico2 !== undefined) c.tecnico2 = CONFIG.tecnicos.includes(b.tecnico2) && b.tecnico2 !== c.tecnico ? b.tecnico2 : null;
+          const valido = (n, antes) => (n && (CONFIG.tecnicos.includes(n) || n === antes) ? n : null);
+          if (b.tecnico !== undefined) c.tecnico = valido(b.tecnico, t.tecnico);
+          if (b.tecnico2 !== undefined) { const t2 = valido(b.tecnico2, t.tecnico2); c.tecnico2 = t2 && t2 !== c.tecnico ? t2 : null; }
           if (b.estado !== undefined && ESTADOS.includes(b.estado)) c.estado = b.estado;
           const ya = ahora();
           if (c.estado === 'Pendiente') Object.assign(c, { tecnico: null, tecnico2: null, aceptado_en: null, hora_inicio: null, hora_fin: null });
@@ -299,6 +329,41 @@
           cambio();
           return { ok: true };
         }
+      }
+      if (ruta === '/api/predeterminados' && m === 'GET') { exigir(s, 'responsable'); return { lista: predOrdenados(), sinonimos: sinonimos() }; }
+      if (ruta === '/api/predeterminados' && m === 'POST') {
+        exigir(s, 'responsable');
+        const d = datosPredeterminado(b, null);
+        const ya = ahora();
+        const p = { id: ++datos.seqPred, ...d, usos: 0, ultimo_uso: null, creado_por: s.nombre, creado_en: ya, actualizado_en: ya };
+        datos.predeterminados.push(p);
+        avisarPredeterminados();
+        return copia(p);
+      }
+      const mP = ruta.match(/^\/api\/predeterminados\/(\d+)(\/juntar)?$/);
+      if (mP) {
+        exigir(s, 'responsable');
+        const id = Number(mP[1]);
+        const p = datos.predeterminados.find((x) => x.id === id);
+        if (!p) throw new ErrorApi(404, 'Ese trabajo predeterminado ya no existe (puede que lo haya borrado otro responsable)');
+        if (!mP[2] && m === 'PUT') { Object.assign(p, datosPredeterminado(b, id), { actualizado_en: ahora() }); avisarPredeterminados(); return copia(p); }
+        if (!mP[2] && m === 'DELETE') { datos.predeterminados = datos.predeterminados.filter((x) => x.id !== id); avisarPredeterminados(); return { ok: true }; }
+        if (mP[2] && m === 'POST') {
+          const otro = datos.predeterminados.find((x) => x.id === Number(b.con));
+          if (!otro || otro.id === id) throw new ErrorApi(400, 'Elige otro trabajo predeterminado para juntar');
+          p.usos += otro.usos;
+          if ((otro.ultimo_uso || '') > (p.ultimo_uso || '')) p.ultimo_uso = otro.ultimo_uso;
+          p.actualizado_en = ahora();
+          datos.predeterminados = datos.predeterminados.filter((x) => x.id !== otro.id);
+          avisarPredeterminados();
+          return copia(p);
+        }
+      }
+      if (ruta === '/api/sinonimos' && m === 'PUT') {
+        exigir(s, 'responsable');
+        datos.sinonimos = String(b.texto == null ? '' : b.texto).replace(/\r/g, '').slice(0, 5000).trim();
+        avisarPredeterminados();
+        return { ok: true };
       }
       throw new ErrorApi(404, 'Ruta no encontrada');
     }
