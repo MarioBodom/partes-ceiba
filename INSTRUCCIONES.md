@@ -73,6 +73,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
     Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados.
 3. Qué puede hacer:
     - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
+    - **Fotos:** al crear o corregir un trabajo se pueden añadir hasta 6 con **Añadir fotos** (en el PC también arrastrándolas o pegándolas con Ctrl+V; en el móvil, de la galería o con la cámara). En la lista sale 📷 con el número de fotos: al pulsarlo se ven en grande.
     - **Trabajos predeterminados:** arriba de la ventana de nuevo trabajo hay un buscador para elegir un trabajo que se repite (por ejemplo «Revisar aire acondicionado»). Rellena la descripción y la tipología; la ubicación se pone cada vez. La lista es la misma para todos los responsables. Solo el administrador ve **☆ Guardar como predeterminado**, que añade a la lista lo que ha escrito y avisa si ya existe uno igual o parecido, en español o en portugués (sin fijarse en tildes, mayúsculas ni sinónimos como «AC» = «ar condicionado»), y **Gestionar lista**, donde se editan, se borran, se juntan los repetidos y se cambian los sinónimos.
     - **Lista de trabajos** con su estado, técnico y horas de inicio, fin y duración. Se actualiza sola en cuanto un técnico acepta, empieza, pausa o termina.
     - **Duración = tiempo trabajado sin contar las pausas.** En los trabajos en marcha va contando sola (⏱ en progreso, ⏸ en pausa) y debajo sale el tiempo que estuvo en pausa. Arriba a la derecha, **Tiempo trabajado** suma lo que se ve en la lista: eligiendo un técnico o un periodo se ve el total de ese técnico o de esos días.
@@ -114,6 +115,7 @@ Algunas marcas cierran las apps en segundo plano aunque se haya permitido la bat
 
 1. **Al empezar el turno:** abre la app y entra con tu nombre. Desde ese momento te llegan los avisos.
 2. **Llega un aviso** (suena y vibra aunque el móvil esté bloqueado) → púlsalo → se abre el trabajo.
+    Si lleva fotos (📷), tócalas para verlas a pantalla completa; con dos dedos se amplían.
 3. **✋ Aceptar este trabajo** → pasa a **Aprobado** y queda asignado a ti. A los demás se les quita el aviso y ya no pueden cogerlo.
     Si dos lo pulsan a la vez, solo uno se lo queda; al otro le sale «Este trabajo ya lo ha cogido…».
 4. Cuando vayas a empezarlo: **▶ Empezar** → **En progreso** (se guarda la **hora de inicio**).
@@ -141,7 +143,8 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 
 ## 8. Mantenimiento
 
-- **Copias de seguridad:** el servidor hace una copia diaria automática en `datos\copias\` (guarda las últimas 60). Conviene copiar de vez en cuando la carpeta `datos` a un pendrive o a otro PC.
+- **Copias de seguridad:** el servidor hace una copia diaria automática en `datos\copias\` (guarda las últimas 60). Esa copia guarda los trabajos, pero **no las fotos**, que están en `datos\fotos\`. Conviene copiar de vez en cuando la carpeta `datos` entera a un pendrive o a otro PC.
+- **Fotos:** se reducen antes de enviarse para que ocupen poco. Se borran al borrar el trabajo o al quitarlas de él; las demás se guardan siempre.
 - **Código del hotel para los técnicos:** `"codigoTecnicos"` en `config.json` (por defecto `mant2026`; da igual mayúsculas o minúsculas). Cámbialo por uno vuestro antes de repartirlo. Si se cambia, a cada móvil se le pedirá el nuevo la próxima vez que entre. Si lo dejas vacío (`""`), no se pide código.
 - **Cambiar técnicos, PIN, tipologías o turnos:** edita `config.json` con el Bloc de notas, guarda y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador.
   Al quitar a un técnico se le cierra la sesión en su móvil; sus trabajos antiguos conservan su nombre.
