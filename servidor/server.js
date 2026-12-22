@@ -33,11 +33,27 @@ const DATOS = path.join(BASE, 'datos');
 const COPIAS = path.join(DATOS, 'copias');
 const PUBLIC = path.join(BASE, 'public');
 
+// Huella de las pantallas (html, js y css). Las que estén abiertas la comparan al reconectar y,
+// si ha cambiado porque se ha actualizado el servidor, se recargan solas.
+const VERSION_WEB = (() => {
+  const h = crypto.createHash('sha1');
+  const mirar = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const r = path.join(dir, f.name);
+      if (f.isDirectory()) mirar(r);
+      else if (/\.(html|js|css)$/.test(f.name)) h.update(f.name).update(fs.readFileSync(r));
+    }
+  };
+  mirar(PUBLIC);
+  return h.digest('hex').slice(0, 12);
+})();
+
 // ---------------------------------------------------------------- Configuración
 function leerConfig() {
   const txt = fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^﻿/, '');
   const c = JSON.parse(txt);
   c.puerto = Number(process.env.PUERTO || c.puerto || 8085);
+  if (process.env.PRUEBAS) c.nombreHotel = `${c.nombreHotel} · PRUEBAS`;  // scripts/pruebas.js
   c.tecnicos = c.tecnicos || [];
   c.responsables = c.responsables || ['Responsable'];
   c.tipologias = c.tipologias || ['Varios'];
@@ -874,7 +890,7 @@ servidor.on('upgrade', (req, socket, head) => {
     });
     ws.on('error', () => {});
     if (c.cliente === 'servicio') log(`Avisos conectados: ${sesion.nombre}`);
-    const hola = { tipo: 'hola', nombre: sesion.nombre, rol: sesion.rol, hora: ahora() };
+    const hola = { tipo: 'hola', nombre: sesion.nombre, rol: sesion.rol, hora: ahora(), version: VERSION_WEB };
     if (sesion.rol === 'tecnico') hola.pendientes = q.pendientes.all();
     if (sesion.rol === 'responsable') hola.conectados = tecnicosConectados();
     enviar(ws, hola);

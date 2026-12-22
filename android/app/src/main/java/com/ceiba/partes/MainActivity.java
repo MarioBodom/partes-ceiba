@@ -113,13 +113,14 @@ public class MainActivity extends Activity {
     protected void onStop() {
         visible = false;
         super.onStop();
+        Actualizador.alSalir(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         if (web != null) web.evaluateJavascript("window.alVolverALaApp && window.alVolverALaApp()", null);
-        Actualizador.comprobar(this, false);
+        Actualizador.comprobar(this, Actualizador.AL_ABRIR);
     }
 
     @Override

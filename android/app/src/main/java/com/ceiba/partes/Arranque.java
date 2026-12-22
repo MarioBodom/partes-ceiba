@@ -13,7 +13,7 @@ public class Arranque extends BroadcastReceiver {
         if (Prefs.haySesion(c)) {
             AvisosService.iniciar(c);
             // De paso, mirar si hay versión nueva de la app (como mucho una vez por hora; no justo después de actualizar)
-            if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) Actualizador.comprobar(c, false);
+            if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) Actualizador.comprobar(c, Actualizador.CADA_HORA);
         } else {
             AvisosService.cancelarVigilancia(c);
         }

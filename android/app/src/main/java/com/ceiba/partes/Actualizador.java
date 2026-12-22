@@ -24,24 +24,32 @@ import java.net.URL;
  * Cada cierto tiempo pregunta al servidor qué versión tiene (/api/app, que la lee de la APK de
  * /descargar). Si es más nueva, la descarga del propio servidor y la instala:
  *  - Android 12 o posterior: se instala sola, sin preguntar (la app se actualiza a sí misma).
- *    Para no cerrar la app mientras se usa, espera a que esté en segundo plano.
+ *    Para no cerrar la app mientras se usa, espera a que el técnico salga de ella.
  *  - Android 8 a 11: Android pide confirmación; sale la pantalla de instalar o un aviso que hay que tocar.
  * La primera vez hace falta el permiso «Permitir de esta fuente» (la web de técnicos lo pide).
  */
 final class Actualizador {
     private static final String TAG = "PartesActualizar";
-    private static final long CADA_MS = 60 * 60 * 1000L;              // como mucho, una vez por hora
+    static final long CADA_HORA = 60 * 60 * 1000L;                    // con la app cerrada: como mucho, una vez por hora
+    static final long AL_ABRIR = 60 * 1000L;                          // al abrir la app: como mucho, una vez por minuto
     private static final long REINTENTO_MS = 12 * 60 * 60 * 1000L;    // si una versión falla, no repetirla hasta pasadas 12 h
     private static volatile boolean enCurso = false;
+    /** Se ha visto una versión nueva que no se ha podido instalar aún (app en pantalla o falta el permiso). */
+    private static volatile boolean pendiente = false;
 
     private Actualizador() {}
 
-    /** Mira si hay versión nueva. forzar = sin esperar a que pase la hora desde la última vez. */
-    static void comprobar(Context contexto, boolean forzar) {
+    /** Al salir de la app: si había una versión nueva esperando, este es el momento de instalarla. */
+    static void alSalir(Context c) {
+        if (pendiente) comprobar(c, 0);
+    }
+
+    /** Mira si hay versión nueva, si han pasado al menos esperaMs desde la última vez (o si quedó una pendiente). */
+    static void comprobar(Context contexto, long esperaMs) {
         final Context c = contexto.getApplicationContext();
         if (enCurso) return;
         long ya = System.currentTimeMillis();
-        if (!forzar && ya - Prefs.ultimaComprobacion(c) < CADA_MS) return;
+        if (!pendiente && Math.abs(ya - Prefs.ultimaComprobacion(c)) < esperaMs) return;
         if (Prefs.servidor(c).length() == 0) return;
         enCurso = true;
         Prefs.setUltimaComprobacion(c, ya);
@@ -63,18 +71,23 @@ final class Actualizador {
         String base = "http://" + Prefs.servidor(c);
         JSONObject v = new JSONObject(leer(base + "/api/app"));
         long nueva = v.optLong("versionCode", 0);
+        pendiente = false;
         if (nueva <= versionActual(c)) {
             Notifs.nm(c).cancel(Notifs.ID_ACTUALIZAR);
             return;
         }
         if (!c.getPackageManager().canRequestPackageInstalls()) {
+            pendiente = true;
             avisarPermiso(c);
             return;
         }
         long ya = System.currentTimeMillis();
         if (nueva == Prefs.versionIntentada(c) && ya - Prefs.cuandoIntentada(c) < REINTENTO_MS) return;
         // En Android 12+ se instala sin preguntar y la app se cierra un momento: mejor cuando no se está usando
-        if (Build.VERSION.SDK_INT >= 31 && MainActivity.visible) return;
+        if (Build.VERSION.SDK_INT >= 31 && MainActivity.visible) {
+            pendiente = true;
+            return;
+        }
         Prefs.setIntento(c, nueva, ya);
         instalar(c, base + v.optString("apk", "/descargar/PartesCeiba.apk"), nueva);
     }

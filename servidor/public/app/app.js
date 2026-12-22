@@ -105,8 +105,31 @@ function pintarConexion() {
   el.textContent = '● ' + (enLinea ? T('En línea') : T('Sin conexión'));
 }
 
+// Versión de la app Android que hay en el servidor, para avisar a quien tenga una más antigua
+let ultimaApp = null;
+async function mirarVersionApp() {
+  if (!window.AndroidApp) return;
+  try { ultimaApp = await C.api('GET', '/api/app'); } catch { return; }
+  pintarAvisosApp();
+}
+function appAntigua() {
+  if (!ultimaApp || !ultimaApp.versionName || !window.AndroidApp || !nativo.version) return false;
+  const n = (v) => String(v).split('.').map(Number);
+  const a = n(nativo.version()), b = n(ultimaApp.versionName);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+  return false;
+}
+// La app 1.2 no sabe descargar archivos y solo abre en el navegador las direcciones que no son la del
+// servidor. Escribiendo la IP como un solo número (vale en cualquier navegador) la abre fuera.
+function paraNavegador(ruta) {
+  const m = location.hostname.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  const ip = m ? m.slice(1).reduce((t, x) => t * 256 + Number(x), 0) : location.hostname;
+  return `http://${ip}${location.port ? ':' + location.port : ''}${ruta}`;
+}
+
 function entrar(s) {
   mostrar('v-main');
+  mirarVersionApp();
   if (nativo) {
     try { nativo.sesionIniciada(s.token, s.nombre); } catch { /* */ }
   }
@@ -136,6 +159,14 @@ function pintarAvisosApp() {
       <br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="/descargar/">${T('Descargar la app')}</a></div>`;
   } else {
     try {
+      if (appAntigua()) {
+        // Desde la 1.3 se instala sola; en las anteriores hay que descargarla una vez
+        html += nativo.actualizacionesPermitidas
+          ? (nativo.actualizacionesPermitidas() ? `<div class="aviso">${T('<b>Hay una versión nueva de la app.</b> Se instalará sola al salir de la app. Si el móvil pregunta, pulsa «Actualizar».')}</div>` : '')
+          : `<div class="aviso">${T('<b>Hay una versión nueva de la app.</b> Descárgala, abre el archivo y pulsa «Actualizar». No hace falta desinstalar nada, y las siguientes se instalarán solas.')}
+            <br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="${C.esc(paraNavegador('/descargar/'))}">${T('Descargar la versión nueva')}</a>
+            <br><small>${T('Si la página no carga, apaga un momento los datos móviles.')}</small></div>`;
+      }
       if (!nativo.notificacionesPermitidas()) {
         html += `<div class="aviso">${T('<b>Las notificaciones están desactivadas.</b> Sin ellas no te llegarán los trabajos nuevos.')}
           <br><button class="btn" data-n="notif">${T('Activar notificaciones')}</button></div>`;
