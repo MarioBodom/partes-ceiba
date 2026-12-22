@@ -117,7 +117,10 @@
   /* Móvil (iPhone/Android): la tabla se ve como tarjetas */
   @media (max-width: 700px) {
     .contenedor { padding: 10px; }
-    .cabecera h1 { font-size: 16px; }
+    .cabecera { flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; }
+    .cabecera h1 { font-size: 16px; flex: 1 1 100%; }
+    .idiomas-cab { margin-left: auto; }
+    .idiomas-cab button { padding: 8px 12px; }
     .cabecera .quien { display: none; }
     .barra .campo select, .barra .campo input { min-width: 0; }
     .caja { min-width: 0; flex: 1 1 28%; padding: 8px 10px; }
@@ -136,6 +139,9 @@
     td[data-l] br { display: none; }
     td[data-l] small { margin-left: 4px; }
     td.desc br { display: block; }
+    .foto-mas small { display: none; }
+    .ver-fotos { padding: 10px 12px; margin: -8px 0; }
+    .ver-fotos .chip-fotos { font-size: 14px; padding: 3px 10px; }
     .modal-fondo { padding: 10px 8px; }
     .modal { padding: 16px; }
     .dos { grid-template-columns: 1fr; }

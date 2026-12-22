@@ -258,7 +258,7 @@ function selectorFotos(inicial) {
   elegir.multiple = true;
   elegir.id = 'm-foto-archivo';
   elegir.hidden = true;
-  elegir.addEventListener('change', () => { anadir([...elegir.files]); elegir.value = ''; });
+  elegir.addEventListener('change', () => anadir([...elegir.files]));
   cont.after(elegir);
   const listas = () => lista.filter((f) => f.id).map((f) => f.id);
 
@@ -271,7 +271,7 @@ function selectorFotos(inicial) {
   cont.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.id === 'm-foto-mas') elegir.click();
+    if (b.id === 'm-foto-mas') { elegir.value = ''; elegir.click(); }  // vaciarlo deja elegir otra vez la misma
     else if (b.dataset.ver) C.verFotos(listas(), listas().indexOf(b.dataset.ver));
     else { lista.splice(Number(b.dataset.quitar), 1); pintar(); }
   });

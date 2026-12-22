@@ -142,17 +142,29 @@ const Comun = (() => {
   const fotosDe = (t) => (t && t.fotos ? t.fotos.split(',') : []);
   const urlFoto = (id) => `/api/fotos/${id}.jpg?token=${encodeURIComponent((sesion() || {}).token || '')}`;
   const chipFotos = (t) => (t.fotos ? `<span class="chip-fotos">📷 ${fotosDe(t).length}</span>` : '');
-  /** Reduce una foto a 1600 px como mucho (unos 300 KB) para que suba y se abra rápido */
-  async function reducirFoto(archivo) {
-    const img = await createImageBitmap(archivo);
-    const f = Math.min(1, 1600 / Math.max(img.width, img.height));
+  /** Reduce una foto a 1600 px como mucho (unos 300 KB) para que suba y se abra rápido.
+      De una en una: varias fotos grandes a la vez pueden dejar sin memoria a un móvil. */
+  let colaFotos = Promise.resolve();
+  function reducirFoto(archivo) {
+    const r = colaFotos.then(() => reducir(archivo));
+    colaFotos = r.catch(() => {});
+    return r;
+  }
+  async function reducir(archivo) {
+    // Con <img> y no con createImageBitmap: en iPhone aguanta mejor las fotos grandes, respeta el giro y abre HEIC
+    const img = new Image();
+    const url = URL.createObjectURL(archivo);
+    await new Promise((si, no) => { img.onload = si; img.onerror = () => { URL.revokeObjectURL(url); no(new Error('img')); }; img.src = url; });
+    const [ancho, alto] = [img.naturalWidth, img.naturalHeight];
+    const f = Math.min(1, 1600 / Math.max(ancho, alto));
     const lienzo = document.createElement('canvas');
-    lienzo.width = Math.max(1, Math.round(img.width * f));
-    lienzo.height = Math.max(1, Math.round(img.height * f));
+    lienzo.width = Math.max(1, Math.round(ancho * f));
+    lienzo.height = Math.max(1, Math.round(alto * f));
     const x = lienzo.getContext('2d');
     x.fillStyle = '#fff';  // los PNG transparentes quedarían en negro
     x.fillRect(0, 0, lienzo.width, lienzo.height);
     x.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+    URL.revokeObjectURL(url);
     return new Promise((si, no) => lienzo.toBlob((b) => (b ? si(b) : no(new Error('canvas'))), 'image/jpeg', 0.82));
   }
 
