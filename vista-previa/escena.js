@@ -4,7 +4,7 @@
 {
   const q = (s) => document.querySelector(s);
   const esc = Comun.esc;
-  window.Demo = crearServidorDemo('demo_partes_app_v3');
+  window.Demo = crearServidorDemo('demo_partes_app_v4');
   const marco = q('#app');
   const tel = q('#telefono');
 
@@ -192,9 +192,10 @@
   q('#f-nuevo').addEventListener('submit', (e) => {
     e.preventDefault();
     try {
-      Demo.crearTrabajoComoJoaquin({ ubicacion: q('#n-ubic').value, descripcion: q('#n-desc').value, tipologia: q('#n-tipo').value });
+      Demo.crearTrabajoComoJoaquin({ ubicacion: q('#n-ubic').value, descripcion: q('#n-desc').value, tipologia: q('#n-tipo').value, fotos: q('#n-foto').checked ? ['ej-puerta'] : [] });
       q('#n-ubic').value = '';
       q('#n-desc').value = '';
+      q('#n-foto').checked = false;
       Comun.toast(M.sesion ? 'Trabajo creado: mira el móvil' : 'Trabajo creado. Entra en la app para recibir los avisos.');
     } catch (err) { Comun.toast(err.message); }
   });

@@ -213,7 +213,7 @@ function pintar() {
       <td data-l="${T('Fecha')}">${C.fecha(t.fecha)}<br><small style="color:var(--gris)">${C.hora(t.creado_en)}</small></td>
       <td data-l="${T('Turno')}">${C.esc(t.turno ? T(t.turno) : '')}</td>
       <td class="c-ubic"><b>${C.esc(t.ubicacion)}</b></td>
-      <td class="desc" data-l="${T('Descripción')}">${C.esc(t.descripcion)}${t.observaciones ? `<br><small style="color:var(--gris)">${T('Obs.:')} ${C.esc(t.observaciones)}</small>` : ''}</td>
+      <td class="desc" data-l="${T('Descripción')}">${C.esc(t.descripcion)}${t.fotos ? ` <button class="ver-fotos" data-fotos="${t.fotos}" title="${T('Ver las fotos')}">${C.chipFotos(t)}</button>` : ''}${t.observaciones ? `<br><small style="color:var(--gris)">${T('Obs.:')} ${C.esc(t.observaciones)}</small>` : ''}</td>
       <td data-l="${T('Tipología')}">${C.esc(t.tipologia ? T(t.tipologia) : '')}</td>
       <td data-l="${T('Técnico')}">${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' / '))}</td>
       <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></td>
@@ -223,7 +223,11 @@ function pintar() {
     </tr>`).join('');
   resaltar = new Set();
   $('#vacio').classList.toggle('oculto', lista.length > 0);
-  $('#tabla').querySelectorAll('tr').forEach((tr) => tr.addEventListener('click', () => abrirEditar(Number(tr.dataset.id))));
+  $('#tabla').querySelectorAll('tr').forEach((tr) => tr.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-fotos]');
+    if (f) C.verFotos(f.dataset.fotos.split(','));
+    else abrirEditar(Number(tr.dataset.id));
+  }));
   pintarTiempos();
   $('#pie').textContent = T('Actualizado a las {h}. La lista se actualiza sola.', { h: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) });
 }
@@ -240,6 +244,93 @@ function abrirModal(html) {
   $('#modal').classList.remove('oculto');
 }
 function cerrarModal() { $('#modal').classList.add('oculto'); }
+
+// Fotos de un trabajo dentro de la ventana de crear o editar: se eligen, se arrastran o se pegan (Ctrl+V).
+// Se suben al momento; al guardar solo se manda la lista.
+let selFotos = null;  // el de la ventana abierta
+function selectorFotos(inicial) {
+  const cont = $('#m-fotos');
+  const max = config.maxFotos || 6;
+  const lista = inicial.map((id) => ({ id }));
+  const elegir = document.createElement('input');
+  elegir.type = 'file';
+  elegir.accept = 'image/*';
+  elegir.multiple = true;
+  elegir.id = 'm-foto-archivo';
+  elegir.hidden = true;
+  elegir.addEventListener('change', () => { anadir([...elegir.files]); elegir.value = ''; });
+  cont.after(elegir);
+  const listas = () => lista.filter((f) => f.id).map((f) => f.id);
+
+  function pintar() {
+    cont.innerHTML = lista.map((f, i) => `<div class="foto">${f.id
+      ? `<button type="button" data-ver="${f.id}" aria-label="${T('Ver la foto')}"><img src="${C.esc(C.urlFoto(f.id))}" alt=""></button>` : `<span>${T('Subiendo…')}</span>`}
+      <button type="button" class="foto-x" data-quitar="${i}" aria-label="${T('Quitar la foto')}">✕</button></div>`).join('')
+      + (lista.length < max ? `<button type="button" class="foto-mas" id="m-foto-mas">📷<b>${T('Añadir fotos')}</b><small>${T('o arrástralas aquí')}</small></button>` : '');
+  }
+  cont.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'm-foto-mas') elegir.click();
+    else if (b.dataset.ver) C.verFotos(listas(), listas().indexOf(b.dataset.ver));
+    else { lista.splice(Number(b.dataset.quitar), 1); pintar(); }
+  });
+
+  async function subir(f, archivo) {
+    try {
+      let foto;
+      try { foto = await C.reducirFoto(archivo); } catch { throw new Error(T('No se puede abrir «{n}». Usa una foto JPG o PNG.', { n: archivo.name || T('la foto') })); }
+      f.id = (await C.api('POST', '/api/fotos', foto)).id;
+    } catch (e) {
+      if (lista.includes(f)) lista.splice(lista.indexOf(f), 1);  // puede que ya la haya quitado
+      errorModal(e.message);
+    }
+    pintar();
+  }
+  function anadir(archivos) {
+    const fotos = archivos.filter((a) => /^image\//.test(a.type) || /\.(jpe?g|png|webp|heic)$/i.test(a.name));
+    if (!fotos.length) return;
+    errorModal('');
+    if (lista.length + fotos.length > max) errorModal(T('Como mucho {n} fotos por trabajo', { n: max }));
+    for (const a of fotos.slice(0, max - lista.length)) {
+      const f = { id: null };
+      lista.push(f);
+      f.fin = subir(f, a);
+    }
+    pintar();
+  }
+  pintar();
+  selFotos = {
+    anadir,
+    /** Espera a que terminen de subir y devuelve la lista de ids */
+    async ids() { await Promise.all(lista.map((f) => f.fin)); return listas(); },
+    subiendo: () => lista.some((f) => !f.id),
+    total: () => lista.length,
+    actuales: listas,
+  };
+}
+const conFotos = () => selFotos && $('#m-fotos') && !$('#modal').classList.contains('oculto');
+document.addEventListener('paste', (e) => {
+  const a = conFotos() ? [...e.clipboardData.files] : [];
+  if (a.length) { e.preventDefault(); selFotos.anadir(a); }
+});
+$('#modal').addEventListener('dragover', (e) => { if (conFotos()) { e.preventDefault(); $('#m-fotos').classList.add('soltar'); } });
+$('#modal').addEventListener('dragleave', () => { if ($('#m-fotos')) $('#m-fotos').classList.remove('soltar'); });
+$('#modal').addEventListener('drop', (e) => {
+  if (!conFotos()) return;
+  e.preventDefault();
+  $('#m-fotos').classList.remove('soltar');
+  selFotos.anadir([...e.dataTransfer.files]);
+});
+/** Lista de fotos al guardar. Si alguna no se pudo subir, no se guarda: el aviso ya está en la ventana. */
+async function fotosParaGuardar(boton) {
+  const txt = boton.textContent;
+  const antes = selFotos.total();
+  if (selFotos.subiendo()) boton.textContent = T('Subiendo las fotos…');
+  const ids = await selFotos.ids();
+  boton.textContent = txt;
+  return ids.length < antes ? null : ids;
+}
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') cerrarModal(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarModal(); });
 
@@ -326,6 +417,7 @@ function ventanaNuevo(antes) {
       <div class="campo"><label for="m-tipo">${T('Tipología')}</label><select id="m-tipo">${opciones(config.tipologias, '', T('— Sin indicar —'), true)}</select></div>
     </div>
     <div class="campo"><label for="m-desc">${T('Descripción')}</label><textarea id="m-desc" placeholder="${T('¿Qué hay que hacer?')}"></textarea></div>
+    <div class="campo"><label>${T('Fotos')}</label><div class="fotos" id="m-fotos"></div></div>
     ${admin ? `<div class="pd-guardar">
       <button class="pd-sec" id="pd-g">☆ ${T('Guardar como predeterminado')}</button>
       <div class="pd-panel oculto" id="pd-gp">
@@ -340,6 +432,7 @@ function ventanaNuevo(antes) {
       <button class="btn btn-primario" id="m-guardar">${T('Guardar y avisar')}</button>
     </div>`);
   $('#m-cancelar').onclick = cerrarModal;
+  selectorFotos(antes ? antes.fotos : []);
   const q = $('#m-pred');
 
   const relleno = (on) => {
@@ -474,7 +567,7 @@ function ventanaNuevo(antes) {
 
     // ----- Gestionar lista: al volver se recupera lo escrito
     $('#pd-gest').onclick = () => {
-      const estado = { selId, ubic: $('#m-ubic').value, desc: $('#m-desc').value, tipo: $('#m-tipo').value };
+      const estado = { selId, ubic: $('#m-ubic').value, desc: $('#m-desc').value, tipo: $('#m-tipo').value, fotos: selFotos.actuales() };
       gestionarPredet(() => ventanaNuevo(estado));
     };
   }
@@ -493,9 +586,11 @@ function ventanaNuevo(antes) {
     const b = $('#m-guardar');
     b.disabled = true;
     try {
+      const fotos = await fotosParaGuardar(b);
+      if (!fotos) { b.disabled = false; return; }
       await C.api('POST', '/api/trabajos', {
         ubicacion: $('#m-ubic').value, descripcion: $('#m-desc').value, tipologia: $('#m-tipo').value,
-        predeterminado: selId || undefined,
+        predeterminado: selId || undefined, fotos,
       });
       cerrarModal();
       C.toast(T('Trabajo creado. Se ha avisado a los técnicos con sesión iniciada.'));
@@ -672,6 +767,7 @@ function abrirEditar(id) {
     <div id="m-error" class="error oculto"></div>
     <div class="campo"><label for="m-ubic">${T('Ubicación')}</label><input id="m-ubic" value="${C.esc(t.ubicacion)}" maxlength="200"></div>
     <div class="campo"><label for="m-desc">${T('Descripción')}</label><textarea id="m-desc">${C.esc(t.descripcion)}</textarea></div>
+    <div class="campo"><label>${T('Fotos')}</label><div class="fotos" id="m-fotos"></div></div>
     <div class="dos">
       <div class="campo"><label for="m-tipo">${T('Tipología')}</label><select id="m-tipo">${opciones(config.tipologias, t.tipologia, T('— Sin indicar —'), true)}</select></div>
       <div class="campo"><label for="m-turno">${T('Turno')}</label><select id="m-turno">${opciones(config.turnos, t.turno, '—', true)}</select></div>
@@ -686,6 +782,7 @@ function abrirEditar(id) {
       <button class="btn btn-primario" id="m-guardar">${T('Guardar')}</button>
     </div>`);
   $('#m-cancelar').onclick = cerrarModal;
+  selectorFotos(C.fotosDe(t));
   $('#m-borrar').onclick = async () => {
     if (!confirm(T('¿Borrar definitivamente el trabajo #{id}?', { id: t.id }))) return;
     try { await C.api('DELETE', '/api/trabajos/' + t.id); cerrarModal(); cargar(); } catch (e) { C.toast(e.message); }
@@ -698,11 +795,16 @@ function abrirEditar(id) {
     };
     if (cambios.estado === 'Pendiente' && t.estado !== 'Pendiente' &&
         !confirm(T('Al volver a «Pendiente» se quita el técnico y las horas, y se vuelve a avisar a todos. ¿Seguir?'))) return;
+    const b = $('#m-guardar');
+    b.disabled = true;
     try {
+      cambios.fotos = await fotosParaGuardar(b);
+      if (!cambios.fotos) { b.disabled = false; return; }
       await C.api('PUT', '/api/trabajos/' + t.id, cambios);
       cerrarModal();
       cargar();
     } catch (e) {
+      b.disabled = false;
       $('#m-error').textContent = e.message;
       $('#m-error').classList.remove('oculto');
     }

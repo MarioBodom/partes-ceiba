@@ -36,6 +36,16 @@
     return actual.nombre;
   }
 
+  // Dibujos que hacen de foto en los datos de ejemplo
+  const dibujo = (cuerpo, pie) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">${cuerpo}
+    <rect y="552" width="800" height="48" fill="#000" opacity=".55"/><text x="24" y="584" font-family="sans-serif" font-size="24" fill="#fff">${pie}</text></svg>`);
+  const PARED = '<rect width="800" height="600" fill="#e4ddcf"/><rect y="500" width="800" height="100" fill="#b9a68c"/>';
+  const FOTOS = {
+    'ej-puerta': dibujo(PARED + '<rect x="230" y="20" width="350" height="500" fill="#6b4a2f"/><path d="M250 40h310v410l-22 8-12 20-26 6-14 18-30 0H250z" fill="#a9764a"/><path d="M560 450l-22 8-12 20-26 6-14 18h74z" fill="#3a2716"/><path d="M538 458l-40-34M526 478l-52-18M500 484l-30 4" stroke="#6b4a2f" stroke-width="4"/><path d="M590 508l26-8 14 12-20 10zM548 516l16-7 10 9z" fill="#a9764a"/><rect x="285" y="80" width="240" height="140" fill="none" stroke="#7d5433" stroke-width="7"/><circle cx="282" cy="285" r="13" fill="#d8c27a"/><ellipse cx="520" cy="478" rx="105" ry="62" fill="none" stroke="#d8261c" stroke-width="8"/>', 'Foto de ejemplo: esquina de la puerta'),
+    'ej-puerta2': dibujo('<rect width="800" height="600" fill="#a9764a"/><path d="M0 0h800v180H0z" fill="#b5814f"/><path d="M800 170l-90 40-40 80-110 30-50 90-120 30-60 160h470z" fill="#3a2716"/><path d="M710 210l-150-110M670 290l-210-60M560 320l-190-20M510 410l-170 10" stroke="#6b4a2f" stroke-width="9" fill="none"/><path d="M330 600l60-160 120-30 50-90 110-30 40-80 90-40" stroke="#e0b98c" stroke-width="12" fill="none"/>', 'Foto de ejemplo: detalle del golpe'),
+    'ej-techo': dibujo('<rect width="800" height="600" fill="#eef0ee"/><path d="M0 380l800-60v280H0z" fill="#cfe0e4"/><g stroke="#b4c9ce" stroke-width="3"><path d="M0 460l800-50M0 530l800-45M160 372v220M330 358v240M500 345v250M670 330v260"/></g><path d="M250 150c40-70 180-80 260-30s60 130-40 150-250 0-220-120z" fill="#d9c79c"/><path d="M300 165c40-40 120-45 170-10s30 75-30 85-160-10-140-75z" fill="#bfa56c"/><g fill="#6fa8c4"><path d="M380 280q-14 26 0 32 14-6 0-32zM430 300q-14 26 0 32 14-6 0-32zM350 330q-12 22 0 28 12-6 0-28z"/></g>', 'Foto de ejemplo: techo del baño'),
+  };
+
   // ------------------------------------------------------------ Datos de ejemplo (parecidos al Excel)
   function ejemplo() {
     const ya = Date.now();
@@ -49,7 +59,7 @@
         id, departamento: 'Mantenimiento', fecha: fechaLocal(creado), turno: turnoDe(creado), ubicacion: o.ubic, descripcion: o.desc,
         tipologia: o.tipo || null, estado: o.estado || 'Pendiente', tecnico: o.tec || null, tecnico2: o.tec2 || null,
         observaciones: o.obs || null, creado_por: o.por || 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null,
-        pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, actualizado_en: ahora(creado),
+        pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, fotos: o.fotos || null, actualizado_en: ahora(creado),
       };
       if (tr.estado !== 'Pendiente') { const a = hace(o.creado - (o.acepta || 3)); tr.aceptado_en = ahora(a); tr.turno = turnoDe(a); }
       if (o.inicio != null) tr.hora_inicio = ahora(hace(o.inicio));
@@ -71,9 +81,10 @@
     t({ ubic: '113', desc: 'Limpiar rejilla del aire acondicionado', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: 150, inicio: 140, fin: 125 });
     t({ ubic: 'Ascensores clientes', desc: 'Cambiar tapete completo', tipo: 'Varios', estado: 'Completado', tec: 'Eusebio', tec2: 'Nelson', creado: 130, inicio: 120, fin: 70 });
     t({ ubic: '208', desc: 'Cambiar mecanismo de la cisterna', tipo: 'Fontanería', estado: 'En pausa', tec: 'Eusebio', creado: 95, inicio: 85, pausadoHace: 45, pausas: 1 });
-    t({ ubic: '315', desc: 'Limpiar agua del techo del baño', tipo: 'Fontanería', estado: 'En progreso', tec: 'Eusebio', creado: 55, inicio: 40 });
+    t({ ubic: '315', desc: 'Limpiar agua del techo del baño', tipo: 'Fontanería', estado: 'En progreso', tec: 'Eusebio', creado: 55, inicio: 40, fotos: 'ej-techo' });
     t({ ubic: 'Cocina', desc: 'Desatascar desagüe del fregadero', tipo: 'Fontanería', estado: 'Aprobado', tec: 'Lionel', creado: 20, acepta: 5 });
     t({ ubic: 'Lavandería', desc: 'Subir térmico de planchas', tipo: 'Electricidad', creado: 12 });
+    t({ ubic: '410', desc: 'Esquina de la puerta rota, roza al cerrar', tipo: 'Carpintería', creado: 7, por: 'Governancia', fotos: 'ej-puerta,ej-puerta2' });
     t({ ubic: '507', desc: 'Puerta de entrada bloqueada, el cliente no puede entrar', tipo: 'Carpintería', creado: 4 });
     t({ ubic: 'Quarto 204', desc: 'O cliente diz que a televisão não liga', tipo: 'Electricidad', creado: 2, por: 'Recepción' });
     // Trabajos predeterminados de ejemplo (los dos del aire acondicionado salen como posibles repetidos)
@@ -107,7 +118,19 @@
     try { datos = JSON.parse(Almacen.getItem(clave)); } catch { datos = null; }
     if (!datos || !Array.isArray(datos.trabajos)) datos = ejemplo();
     if (!Array.isArray(datos.predeterminados)) { const e = ejemplo(); Object.assign(datos, { predeterminados: e.predeterminados, seqPred: e.seqPred, sinonimos: null }); }
-    const guardar = () => { try { Almacen.setItem(clave, JSON.stringify(datos)); } catch { /* sin almacenamiento */ } };
+    datos.fotos = datos.fotos || {};  // las que se añaden en la vista previa
+    const guardar = () => {
+      try { Almacen.setItem(clave, JSON.stringify(datos)); } catch {  // no caben: se guarda todo menos las fotos
+        try { Almacen.setItem(clave, JSON.stringify({ ...datos, fotos: {} })); } catch { /* sin almacenamiento */ }
+      }
+    };
+    const urlFoto = (id) => FOTOS[id] || datos.fotos[id] || '';
+    function listaFotos(v) {
+      const ids = [...new Set(Array.isArray(v) ? v : [])];
+      if (ids.length > 6) throw new ErrorApi(400, 'Como mucho {n} fotos por trabajo', { n: 6 });
+      if (ids.some((id) => !urlFoto(id))) throw new ErrorApi(400, 'Alguna foto no se ha guardado bien. Quítala y vuelve a añadirla.');
+      return ids.join(',') || null;
+    }
     guardar();
 
     const oyentes = [];
@@ -207,7 +230,7 @@
       const d = new Date();
       const t = { id: ++datos.seq, departamento: 'Mantenimiento', fecha: fechaLocal(d), turno: turnoDe(d), ubicacion, descripcion, tipologia: tipologia || null,
         estado: 'Pendiente', tecnico: null, tecnico2: null, observaciones: null, creado_por: quien, creado_en: ahora(d), aceptado_en: null, hora_inicio: null, hora_fin: null,
-        pausado_en: null, pausa_seg: 0, pausas: 0, actualizado_en: ahora(d) };
+        pausado_en: null, pausa_seg: 0, pausas: 0, fotos: listaFotos(b.fotos), actualizado_en: ahora(d) };
       datos.trabajos.push(t);
       ultimoAviso.set(t.id, Date.now());
       const p = b.predeterminado && datos.predeterminados.find((x) => x.id === Number(b.predeterminado));
@@ -274,7 +297,7 @@
       const s = token ? datos.sesiones[token] : undefined;
       if (ruta === '/api/config' && m === 'GET') {
         return { nombreHotel: CONFIG.nombreHotel, departamento: CONFIG.departamento, tecnicos: CONFIG.tecnicos, responsables: CONFIG.responsables,
-          administradores: CONFIG.administradores, tipologias: CONFIG.tipologias, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
+          administradores: CONFIG.administradores, maxFotos: 6, tipologias: CONFIG.tipologias, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
       }
       if (ruta === '/api/login' && m === 'POST') {
         if (b.rol === 'responsable') {
@@ -325,6 +348,12 @@
           .sort((a, b) => ordenEstado[a.estado] - ordenEstado[b.estado] || b.id - a.id)
           .map(copia);
       }
+      if (ruta === '/api/fotos' && m === 'POST') {
+        exigir(s, 'responsable');
+        const id = 'f' + Math.random().toString(16).slice(2);
+        datos.fotos[id] = b.foto;
+        return { id };
+      }
       if (ruta === '/api/trabajos' && m === 'POST') { exigir(s, 'responsable'); return crearTrabajo(b, s.nombre); }
       const mId = ruta.match(/^\/api\/trabajos\/(\d+)(\/estado)?$/);
       if (mId) {
@@ -343,6 +372,7 @@
           if (b.tipologia !== undefined) c.tipologia = CONFIG.tipologias.includes(b.tipologia) ? b.tipologia : null;
           if (b.observaciones !== undefined) c.observaciones = texto(b.observaciones) || null;
           if (b.turno !== undefined) c.turno = texto(b.turno, 40) || null;
+          if (b.fotos !== undefined) c.fotos = listaFotos(b.fotos);
           const valido = (n, antes) => (n && (CONFIG.tecnicos.includes(n) || n === antes) ? n : null);
           if (b.tecnico !== undefined) c.tecnico = valido(b.tecnico, t.tecnico);
           if (b.tecnico2 !== undefined) { const t2 = valido(b.tecnico2, t.tecnico2); c.tecnico2 = t2 && t2 !== c.tecnico ? t2 : null; }
@@ -434,19 +464,23 @@
     return {
       CONFIG,
       WS,
+      urlFoto,
       fetch(url, init = {}) {
         const u = new URL(url, 'http://demo');
         const auth = (init.headers && (init.headers.Authorization || init.headers.authorization)) || '';
         const token = auth.startsWith('Bearer ') ? auth.slice(7) : u.searchParams.get('token') || '';
         let cuerpo = {};
-        try { if (init.body) cuerpo = JSON.parse(init.body); } catch { /* */ }
+        const esFoto = init.body instanceof Blob;
+        try { if (init.body && !esFoto) cuerpo = JSON.parse(init.body); } catch { /* */ }
         return new Promise((resolve) => {
-          setTimeout(() => {
+          const lector = esFoto && new FileReader();
+          if (lector) { lector.onload = () => { cuerpo = { foto: lector.result }; setTimeout(contestar, 500); }; lector.readAsDataURL(init.body); } else setTimeout(contestar, 60);
+          function contestar() {
             let status = 200, out;
             try { out = api((init.method || 'GET').toUpperCase(), u.pathname, u.searchParams, cuerpo, token); }
             catch (e) { status = e.status || 500; out = { error: mensajeError(e, (init.headers && init.headers['X-Idioma']) || 'es') }; }
             resolve({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(out)) });
-          }, 60);
+          }
         });
       },
       exportarCsv,

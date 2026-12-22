@@ -268,7 +268,7 @@ function tarjeta(t) {
   return `<div class="tarjeta b-${est}" data-id="${t.id}">
     <div class="fila"><span class="ubic">${C.esc(t.ubicacion)}</span><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></div>
     <div class="desc">${C.esc(t.descripcion)}</div>
-    <div class="meta"><span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(T(t.tipologia))}</span>` : ''}${quien}${crono(t)}</div>
+    <div class="meta"><span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(T(t.tipologia))}</span>` : ''}${C.chipFotos(t)}${quien}${crono(t)}</div>
   </div>`;
 }
 
@@ -330,6 +330,8 @@ async function pintarDetalle() {
     ['Estado', `<div class="val"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></div>`],
     ['Descripción', `<div class="val">${C.esc(t.descripcion)}</div>`],
   ];
+  const fotos = C.fotosDe(t);
+  if (fotos.length) datos.push(['Fotos', `<div class="fotos">${fotos.map((f, i) => `<div class="foto"><button data-foto="${i}" aria-label="${T('Ver la foto')}"><img src="${C.esc(C.urlFoto(f))}" alt=""></button></div>`).join('')}</div>`]);
   if (t.tipologia) datos.push(['Tipología', `<div class="val">${C.esc(T(t.tipologia))}</div>`]);
   if (t.hora_inicio) datos.push(['Hora inicio', `<div class="val">${C.fechaHora(t.hora_inicio)}</div>`]);
   if (t.hora_fin) datos.push(['Hora final', `<div class="val">${C.fechaHora(t.hora_fin)}</div>`]);
@@ -343,6 +345,7 @@ async function pintarDetalle() {
   cont.innerHTML = `<div class="bloque">${datos.map(([e, v]) => `<div class="dato"><div class="etq">${T(e)}</div>${v}</div>`).join('')}</div>
     <div id="det-error" class="error oculto"></div>
     <div class="acciones">${acciones}</div>`;
+  cont.querySelectorAll('[data-foto]').forEach((b) => b.addEventListener('click', () => C.verFotos(fotos, Number(b.dataset.foto))));
   cont.querySelectorAll('[data-estado]').forEach((b) => b.addEventListener('click', () => cambiarEstado(t, b.dataset.estado, b)));
 }
 
@@ -389,6 +392,7 @@ document.querySelectorAll('#pestanas button').forEach((b) =>
 $('#btn-volver').addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = ''));
 
 function router() {
+  C.cerrarVisor();
   const m = location.hash.match(/^#\/trabajo\/(\d+)/);
   detalleId = m ? Number(m[1]) : null;
   $('#v-lista').classList.toggle('oculto', !!detalleId);
@@ -425,7 +429,7 @@ pintarBotonesIdioma();
 avisarIdiomaNativo();
 
 // La app nativa usa esto para saber si puede manejar el botón "atrás"
-window.puedeVolver = () => !!detalleId;
-window.volver = () => { location.hash = ''; };
+window.puedeVolver = () => C.visorAbierto() || !!detalleId;
+window.volver = () => { if (C.visorAbierto()) C.cerrarVisor(); else location.hash = ''; };
 
 iniciar();

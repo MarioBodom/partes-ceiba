@@ -28,6 +28,8 @@ if (fs.existsSync(copia)) {
   const c = new DatabaseSync(copia);
   for (const t of ['sesiones', 'dispositivos_ios']) { try { c.exec(`DELETE FROM ${t}`); } catch { /* tabla que no existe */ } }
   c.close();
+  const fotos = path.join(real, 'datos', 'fotos');
+  if (fs.existsSync(fotos)) fs.cpSync(fotos, path.join(datos, 'fotos'), { recursive: true });
   console.log(`  Copiados los datos de ${original}`);
 } else {
   console.log(`  No hay datos en ${original}: se empieza con la lista vacia.`);
