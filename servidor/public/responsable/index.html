@@ -58,6 +58,11 @@
   .pd-pred small { color: var(--gris); font-size: 13px; }
   .pd-sub { margin: -8px 0 14px; color: var(--gris); font-size: 14px; }
   .pd-guardar { border-top: 1px dashed var(--borde); padding-top: 12px; margin: 4px 0 14px; }
+  .foto-mas { aspect-ratio: 1; border: 2px dashed var(--borde); border-radius: 10px; background: #fff; color: var(--azul); font-size: 22px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; }
+  .foto-mas b { font-size: 13px; } .foto-mas small { font-size: 11px; color: var(--gris); }
+  .foto-mas:hover, .fotos.soltar .foto-mas { border-color: var(--azul); background: var(--azul-claro); }
+  @media (hover: none) { .foto-mas small { display: none; } }
+  .ver-fotos { border: 0; background: none; padding: 4px; margin: -4px 0; cursor: zoom-in; }
   .pd-nota { border-top: 1px dashed var(--borde); padding-top: 10px; margin: 4px 0 14px; font-size: 13px; color: var(--gris); }
   .chip-admin { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: rgba(255,255,255,.22); font-size: 12px; font-weight: 600; }
   .pd-sec { background: #fff; border: 1px dashed var(--azul); color: var(--azul); padding: 9px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px; }
@@ -112,7 +117,10 @@
   /* Móvil (iPhone/Android): la tabla se ve como tarjetas */
   @media (max-width: 700px) {
     .contenedor { padding: 10px; }
-    .cabecera h1 { font-size: 16px; }
+    .cabecera { flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; }
+    .cabecera h1 { font-size: 16px; flex: 1 1 100%; }
+    .idiomas-cab { margin-left: auto; }
+    .idiomas-cab button { padding: 8px 12px; }
     .cabecera .quien { display: none; }
     .barra .campo select, .barra .campo input { min-width: 0; }
     .caja { min-width: 0; flex: 1 1 28%; padding: 8px 10px; }
@@ -131,6 +139,9 @@
     td[data-l] br { display: none; }
     td[data-l] small { margin-left: 4px; }
     td.desc br { display: block; }
+    .foto-mas small { display: none; }
+    .ver-fotos { padding: 10px 12px; margin: -8px 0; }
+    .ver-fotos .chip-fotos { font-size: 14px; padding: 3px 10px; }
     .modal-fondo { padding: 10px 8px; }
     .modal { padding: 16px; }
     .dos { grid-template-columns: 1fr; }

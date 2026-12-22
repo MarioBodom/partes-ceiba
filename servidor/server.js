@@ -17,6 +17,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const Apk = require('./apk.js');
+const Fotos = require('./fotos.js');
 let DatabaseSync;
 try {
   ({ DatabaseSync } = require('node:sqlite'));
@@ -139,6 +140,7 @@ db.exec(`
     pausado_en     TEXT,                       -- inicio de la pausa actual (si está «En pausa»)
     pausa_seg      INTEGER NOT NULL DEFAULT 0, -- segundos de las pausas ya terminadas
     pausas         INTEGER NOT NULL DEFAULT 0, -- cuántas veces se ha pausado
+    fotos          TEXT,                       -- ids de las fotos separados por comas (ver fotos.js)
     actualizado_en TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_trabajos_estado ON trabajos(estado);
@@ -180,6 +182,7 @@ db.exec(`
   if (!cols.has('pausado_en')) db.exec('ALTER TABLE trabajos ADD COLUMN pausado_en TEXT');
   if (!cols.has('pausa_seg')) db.exec('ALTER TABLE trabajos ADD COLUMN pausa_seg INTEGER NOT NULL DEFAULT 0');
   if (!cols.has('pausas')) db.exec('ALTER TABLE trabajos ADD COLUMN pausas INTEGER NOT NULL DEFAULT 0');
+  if (!cols.has('fotos')) db.exec('ALTER TABLE trabajos ADD COLUMN fotos TEXT');
   // Sesiones de antes del perfil de administrador: entran como responsable normal hasta volver a iniciar sesión
   const colsS = new Set(db.prepare('PRAGMA table_info(sesiones)').all().map((c) => c.name));
   if (!colsS.has('admin')) db.exec('ALTER TABLE sesiones ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
@@ -194,8 +197,8 @@ db.exec(`
 
 const q = {
   insertar: db.prepare(`INSERT INTO trabajos
-     (departamento, fecha, turno, ubicacion, descripcion, tipologia, estado, creado_por, creado_en, actualizado_en)
-     VALUES (?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, ?)`),
+     (departamento, fecha, turno, ubicacion, descripcion, tipologia, estado, creado_por, creado_en, actualizado_en, fotos)
+     VALUES (?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, ?, ?)`),
   porId: db.prepare('SELECT * FROM trabajos WHERE id = ?'),
   borrar: db.prepare('DELETE FROM trabajos WHERE id = ?'),
   pendientes: db.prepare(`SELECT * FROM trabajos WHERE estado = 'Pendiente' ORDER BY id DESC`),
@@ -283,6 +286,31 @@ function tiempos(t, ya = ahora()) {
   const fin = t.hora_fin || ya;
   const pausa = (t.pausa_seg || 0) + (t.pausado_en ? segundosEntre(t.pausado_en, fin) : 0);
   return { trabajo: Math.max(0, segundosEntre(t.hora_inicio, fin) - pausa), pausa };
+}
+
+// ---------------------------------------------------------------- Fotos de los partes
+const fotos = Fotos.crear(path.join(DATOS, 'fotos'));
+const fotosDe = (t) => (t && t.fotos ? t.fotos.split(',') : []);
+/** Lista de fotos que manda la web -> texto para la base de datos. Solo vale con fotos ya subidas. */
+function listaFotos(v) {
+  const ids = [...new Set((Array.isArray(v) ? v : []).map(String))];
+  if (ids.length > Fotos.MAX_POR_TRABAJO) throw new ErrorApi(400, 'Como mucho {n} fotos por trabajo', { n: Fotos.MAX_POR_TRABAJO });
+  if (ids.some((id) => !fotos.existe(id))) throw new ErrorApi(400, 'Alguna foto no se ha guardado bien. Quítala y vuelve a añadirla.');
+  return ids.join(',') || null;
+}
+/** Borra los archivos de esas fotos, salvo las que use algún trabajo */
+function borrarFotos(ids) {
+  const enUso = db.prepare("SELECT 1 FROM trabajos WHERE ',' || fotos || ',' LIKE '%,' || ? || ',%' LIMIT 1");
+  fotos.borrar(ids.filter((id) => !enUso.get(id)));
+}
+function limpiarFotos() {
+  try {
+    const enUso = new Set(db.prepare('SELECT fotos FROM trabajos WHERE fotos IS NOT NULL').all().flatMap(fotosDe));
+    const n = fotos.limpiar(enUso);
+    if (n) log(`Fotos sin trabajo borradas: ${n}`);
+  } catch (e) {
+    log('Error al limpiar fotos:', e.message);
+  }
 }
 
 // ---------------------------------------------------------------- Copias de seguridad
@@ -407,6 +435,19 @@ function leerCuerpo(req) {
     req.on('error', reject);
   });
 }
+/** Cuerpo en bruto (una foto) */
+function leerBytes(req, max) {
+  return new Promise((resolve, reject) => {
+    const trozos = [];
+    let total = 0;
+    req.on('data', (c) => {
+      total += c.length;
+      if (total <= max) trozos.push(c);  // si se pasa, se descarta pero se deja terminar para poder contestar
+    });
+    req.on('end', () => (total > max ? reject(new ErrorApi(413, 'La foto es demasiado grande')) : resolve(Buffer.concat(trozos))));
+    req.on('error', reject);
+  });
+}
 function tokenDe(req, url) {
   const h = req.headers['authorization'] || '';
   if (h.startsWith('Bearer ')) return h.slice(7).trim();
@@ -513,6 +554,7 @@ async function api(req, res, url) {
       tecnicos: config.tecnicos,
       responsables: config.responsables,
       administradores: config.administradores,
+      maxFotos: Fotos.MAX_POR_TRABAJO,
       tipologias: config.tipologias,
       estados: ESTADOS,
       turnos: config.turnos.map((t) => t.nombre),
@@ -628,6 +670,21 @@ async function api(req, res, url) {
     return responder(res, 200, db.prepare(sql).all(...args));
   }
 
+  // --- Fotos: la web las sube en cuanto se eligen y, al guardar, manda la lista con el trabajo
+  if (ruta === '/api/fotos' && m === 'POST') {
+    exigir(sesion, 'responsable');
+    const id = fotos.guardar(await leerBytes(req, Fotos.MAX_BYTES));
+    if (!id) throw new ErrorApi(400, 'El archivo no es una foto válida');
+    return responder(res, 201, { id });
+  }
+  const mF = ruta.match(/^\/api\/fotos\/([0-9a-f]{24})\.jpg$/);
+  if (mF && m === 'GET') {
+    exigir(sesion);
+    if (!fotos.existe(mF[1])) throw new ErrorApi(404, 'Esa foto ya no existe');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+    return fs.createReadStream(fotos.ruta(mF[1])).on('error', () => res.destroy()).pipe(res);
+  }
+
   if (ruta === '/api/trabajos' && m === 'POST') {
     exigir(sesion, 'responsable');
     const b = await leerCuerpo(req);
@@ -637,8 +694,9 @@ async function api(req, res, url) {
     if (!ubicacion) throw new ErrorApi(400, 'Falta la ubicación');
     if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
     if (tipologia && !config.tipologias.includes(tipologia)) tipologia = 'Varios';
+    const conFotos = listaFotos(b.fotos);
     const ya = new Date();
-    const r = q.insertar.run(config.departamento || 'Mantenimiento', fechaLocal(ya), turnoDe(ya), ubicacion, descripcion, tipologia || null, sesion.nombre, ahora(ya), ahora(ya));
+    const r = q.insertar.run(config.departamento || 'Mantenimiento', fechaLocal(ya), turnoDe(ya), ubicacion, descripcion, tipologia || null, sesion.nombre, ahora(ya), ahora(ya), conFotos);
     const t = q.porId.get(r.lastInsertRowid);
     ultimoAviso.set(t.id, Date.now());
     log(`Nuevo trabajo #${t.id} (${t.ubicacion}) creado por ${sesion.nombre}`);
@@ -716,6 +774,7 @@ async function api(req, res, url) {
       if (b.tipologia !== undefined) c.tipologia = config.tipologias.includes(b.tipologia) ? b.tipologia : null;
       if (b.observaciones !== undefined) c.observaciones = texto(b.observaciones) || null;
       if (b.turno !== undefined) c.turno = texto(b.turno, 40) || null;
+      if (b.fotos !== undefined) c.fotos = listaFotos(b.fotos);
       // Vale un técnico de la lista o el que ya tenía el trabajo (aunque ya no esté en config.json)
       const valido = (n, antes) => (n && (config.tecnicos.includes(n) || n === antes) ? n : null);
       if (b.tecnico !== undefined) c.tecnico = valido(b.tecnico, actual.tecnico);
@@ -744,9 +803,11 @@ async function api(req, res, url) {
         if (c.estado === 'Completado') { c.hora_inicio = c.hora_inicio || ya; cerrarPausa(); c.hora_fin = c.hora_fin || ya; }
       }
       db.prepare(`UPDATE trabajos SET ubicacion=?, descripcion=?, tipologia=?, observaciones=?, turno=?, tecnico=?, tecnico2=?,
-          estado=?, aceptado_en=?, hora_inicio=?, hora_fin=?, pausado_en=?, pausa_seg=?, pausas=?, actualizado_en=? WHERE id=?`)
+          estado=?, aceptado_en=?, hora_inicio=?, hora_fin=?, pausado_en=?, pausa_seg=?, pausas=?, fotos=?, actualizado_en=? WHERE id=?`)
         .run(c.ubicacion, c.descripcion, c.tipologia, c.observaciones, c.turno, c.tecnico, c.tecnico2, c.estado, c.aceptado_en,
-          c.hora_inicio, c.hora_fin, c.pausado_en, c.pausa_seg, c.pausas, ya, id);
+          c.hora_inicio, c.hora_fin, c.pausado_en, c.pausa_seg, c.pausas, c.fotos, ya, id);
+      const quitadas = fotosDe(actual).filter((f) => !fotosDe(c).includes(f));
+      if (quitadas.length) borrarFotos(quitadas);
       const t = q.porId.get(id);
       log(`Trabajo #${id} editado por ${sesion.nombre}`);
       if (t.estado === 'Pendiente' && actual.estado !== 'Pendiente') {
@@ -761,6 +822,7 @@ async function api(req, res, url) {
     if (!mId[2] && m === 'DELETE') {
       exigir(sesion, 'responsable');
       q.borrar.run(id);
+      borrarFotos(fotosDe(actual));
       ultimoAviso.delete(id);
       log(`Trabajo #${id} borrado por ${sesion.nombre}`);
       difundir({ tipo: 'eliminado', id });
@@ -924,6 +986,7 @@ setInterval(() => {
 
 setInterval(revisarRecordatorios, 30000);
 setInterval(copiaDiaria, 60 * 60000);
+setInterval(limpiarFotos, 24 * 3600 * 1000);
 
 servidor.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
@@ -937,6 +1000,7 @@ servidor.on('error', (e) => {
 
 servidor.listen(config.puerto, '0.0.0.0', () => {
   copiaDiaria();
+  limpiarFotos();
   const ips = ipsLocales();
   console.log('');
   console.log('  =====================================================');

@@ -16,7 +16,10 @@ const Comun = (() => {
     // El servidor contesta los errores en el idioma de la pantalla
     const opciones = { method: metodo, headers: { 'X-Idioma': window.Idioma ? Idioma.actual : 'es' } };
     if (s && s.token) opciones.headers.Authorization = 'Bearer ' + s.token;
-    if (cuerpo !== undefined) {
+    if (cuerpo instanceof Blob) {  // una foto
+      opciones.headers['Content-Type'] = cuerpo.type;
+      opciones.body = cuerpo;
+    } else if (cuerpo !== undefined) {
       opciones.headers['Content-Type'] = 'application/json';
       opciones.body = JSON.stringify(cuerpo);
     }
@@ -135,6 +138,122 @@ const Comun = (() => {
     const d = new Date(Date.now() - n * 86400000);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
+  // ------------------------------------------------------------ Fotos de los trabajos
+  const fotosDe = (t) => (t && t.fotos ? t.fotos.split(',') : []);
+  const urlFoto = (id) => `/api/fotos/${id}.jpg?token=${encodeURIComponent((sesion() || {}).token || '')}`;
+  const chipFotos = (t) => (t.fotos ? `<span class="chip-fotos">📷 ${fotosDe(t).length}</span>` : '');
+  /** Reduce una foto a 1600 px como mucho (unos 300 KB) para que suba y se abra rápido.
+      De una en una: varias fotos grandes a la vez pueden dejar sin memoria a un móvil. */
+  let colaFotos = Promise.resolve();
+  function reducirFoto(archivo) {
+    const r = colaFotos.then(() => reducir(archivo));
+    colaFotos = r.catch(() => {});
+    return r;
+  }
+  async function reducir(archivo) {
+    // Con <img> y no con createImageBitmap: en iPhone aguanta mejor las fotos grandes, respeta el giro y abre HEIC
+    const img = new Image();
+    const url = URL.createObjectURL(archivo);
+    await new Promise((si, no) => { img.onload = si; img.onerror = () => { URL.revokeObjectURL(url); no(new Error('img')); }; img.src = url; });
+    const [ancho, alto] = [img.naturalWidth, img.naturalHeight];
+    const f = Math.min(1, 1600 / Math.max(ancho, alto));
+    const lienzo = document.createElement('canvas');
+    lienzo.width = Math.max(1, Math.round(ancho * f));
+    lienzo.height = Math.max(1, Math.round(alto * f));
+    const x = lienzo.getContext('2d');
+    x.fillStyle = '#fff';  // los PNG transparentes quedarían en negro
+    x.fillRect(0, 0, lienzo.width, lienzo.height);
+    x.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+    URL.revokeObjectURL(url);
+    return new Promise((si, no) => lienzo.toBlob((b) => (b ? si(b) : no(new Error('canvas'))), 'image/jpeg', 0.82));
+  }
+
+  // Visor a pantalla completa: pasar de foto y ampliar (dos dedos, doble toque o rueda del ratón)
+  let visor = null;
+  const visorAbierto = () => !!visor;
+  function cerrarVisor() {
+    if (!visor) return;
+    document.removeEventListener('keydown', visor.teclas, true);
+    visor.el.remove();
+    visor = null;
+  }
+  function verFotos(ids, i = 0) {
+    cerrarVisor();
+    const el = document.createElement('div');
+    el.className = 'visor';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', T('Fotos'));
+    el.innerHTML = `<div class="visor-foto"><img alt=""><p class="oculto">${T('No se puede cargar la foto.')}</p></div>
+      <span class="visor-n"></span><button class="visor-x" aria-label="${T('Cerrar')}">✕</button>
+      <button class="visor-a" aria-label="${T('Foto anterior')}">‹</button><button class="visor-s" aria-label="${T('Foto siguiente')}">›</button>`;
+    const q = (s) => el.querySelector(s);
+    const img = q('img');
+    let esc = 1, x = 0, y = 0;
+    const colocar = () => {
+      const mx = (img.offsetWidth * (esc - 1)) / 2, my = (img.offsetHeight * (esc - 1)) / 2;
+      x = Math.min(mx, Math.max(-mx, x));
+      y = Math.min(my, Math.max(-my, y));
+      img.style.transform = `translate(${x}px, ${y}px) scale(${esc})`;
+    };
+    const ampliar = (e) => { esc = Math.min(5, Math.max(1, e)); colocar(); };
+    function poner(n) {
+      i = (n + ids.length) % ids.length;
+      esc = 1; x = 0; y = 0; colocar();
+      q('p').classList.add('oculto');
+      img.classList.remove('oculto');
+      img.src = urlFoto(ids[i]);
+      q('.visor-n').textContent = ids.length > 1 ? `${i + 1} / ${ids.length}` : '';
+    }
+    img.onerror = () => { img.classList.add('oculto'); q('p').classList.remove('oculto'); };
+    q('.visor-x').onclick = cerrarVisor;
+    q('.visor-a').onclick = () => poner(i - 1);
+    q('.visor-s').onclick = () => poner(i + 1);
+    for (const b of [q('.visor-a'), q('.visor-s')]) b.classList.toggle('oculto', ids.length < 2);
+
+    const zona = q('.visor-foto');
+    const dedos = new Map();
+    let ini = null, toque = 0;
+    const separacion = () => { const [a, b] = [...dedos.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    zona.addEventListener('pointerdown', (e) => {
+      zona.setPointerCapture(e.pointerId);
+      dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      ini = dedos.size === 2 ? { d: separacion(), esc } : { x: e.clientX, y: e.clientY };
+    });
+    zona.addEventListener('pointermove', (e) => {
+      const antes = dedos.get(e.pointerId);
+      if (!antes) return;
+      const dx = e.clientX - antes.x, dy = e.clientY - antes.y;
+      dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (dedos.size === 2 && ini.d) ampliar(ini.esc * separacion() / ini.d);
+      else if (dedos.size === 1 && esc > 1) { x += dx; y += dy; colocar(); }
+    });
+    const soltar = (e) => {
+      if (!dedos.delete(e.pointerId) || dedos.size) return;
+      if (ini.d || e.type === 'pointercancel') { ini = null; return; }
+      const dx = e.clientX - ini.x, dy = e.clientY - ini.y;
+      if (esc === 1 && ids.length > 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) return poner(i + (dx < 0 ? 1 : -1));
+      if (Math.hypot(dx, dy) > 10) return;
+      if (e.timeStamp - toque < 350) { toque = 0; x = 0; y = 0; ampliar(esc > 1 ? 1 : 2.5); } else toque = e.timeStamp;
+    };
+    zona.addEventListener('pointerup', soltar);
+    zona.addEventListener('pointercancel', soltar);
+    zona.addEventListener('wheel', (e) => { e.preventDefault(); ampliar(esc * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); }, { passive: false });
+
+    const teclas = (e) => {
+      if (e.key === 'Escape') cerrarVisor();
+      else if (e.key === 'ArrowLeft') poner(i - 1);
+      else if (e.key === 'ArrowRight') poner(i + 1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();  // que Escape no cierre también la ventana de debajo
+    };
+    document.addEventListener('keydown', teclas, true);
+    visor = { el, teclas };
+    document.body.appendChild(el);
+    poner(i);
+    q('.visor-x').focus();
+  }
+
   let toastT = null;
   function toast(texto, ms = 3500) {
     let el = document.getElementById('toast');
@@ -150,5 +269,6 @@ const Comun = (() => {
     toastT = setTimeout(() => el.classList.add('oculto'), ms);
   }
 
-  return { sesion, guardarSesion, api, tiempoReal, esc, fecha, hora, fechaHora, duracion, tiempos, textoMin, horaServidor, claseEstado, hoy, haceDias, toast };
+  return { sesion, guardarSesion, api, tiempoReal, esc, fecha, hora, fechaHora, duracion, tiempos, textoMin, horaServidor, claseEstado, hoy, haceDias, toast,
+    fotosDe, urlFoto, chipFotos, reducirFoto, verFotos, cerrarVisor, visorAbierto };
 })();

@@ -19,6 +19,7 @@ def style(html):
 def comun(clave):
     s = rd(f'{PUB}/comun.js')
     s = sub(s, "const CLAVE = location.pathname.startsWith('/responsable') ? 'partes_sesion_resp' : 'partes_sesion_tec';", f"const CLAVE = '{clave}';")
+    s = sub(s, "const urlFoto = (id) => `/api/fotos/${id}.jpg?token=${encodeURIComponent((sesion() || {}).token || '')}`;", "const urlFoto = (id) => (window.Demo || window.parent.Demo).urlFoto(id);")
     return sub(s, 'localStorage', 'Almacen')
 estilos = rd(f'{PUB}/estilos.css')
 ayudas = rd(f'{D}/ayudas.js')
@@ -90,7 +91,7 @@ web = f'''<!DOCTYPE html>
 {con_idioma()}
 <script>{guard(parecidos)}</script>
 <script>{guard(servidor)}
-window.Demo = crearServidorDemo('demo_partes_web_v4');
+window.Demo = crearServidorDemo('demo_partes_web_v5');
 const fetchOriginal = window.fetch;
 window.fetch = (u, i) => (String(u).startsWith('/api/') ? Demo.fetch(u, i) : fetchOriginal(u, i));
 window.WebSocket = Demo.WS;
