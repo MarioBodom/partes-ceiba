@@ -119,12 +119,12 @@ function appAntigua() {
   for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
   return false;
 }
-// La app 1.2 no sabe descargar archivos y solo abre en el navegador las direcciones que no son la del
-// servidor. Escribiendo la IP como un solo número (vale en cualquier navegador) la abre fuera.
-function paraNavegador(ruta) {
-  const m = location.hostname.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  const ip = m ? m.slice(1).reduce((t, x) => t * 256 + Number(x), 0) : location.hostname;
-  return `http://${ip}${location.port ? ':' + location.port : ''}${ruta}`;
+// La app 1.2 no sabe descargar archivos: el botón va a otro puerto del servidor, que la app sí abre en
+// el navegador (ver puertoNavegador en server.js). Por si no se abre, también se enseña la dirección.
+function descargaApp12() {
+  const boton = ultimaApp.puertoNavegador
+    ? `<a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="http://${C.esc(location.hostname)}:${ultimaApp.puertoNavegador}/">${T('Descargar la versión nueva')}</a><br>` : '';
+  return `<br>${boton}<small>${T('Si no se abre, escribe en Chrome:')} <b style="user-select:all">${C.esc(location.host)}/descargar</b></small>`;
 }
 
 function entrar(s) {
@@ -163,8 +163,7 @@ function pintarAvisosApp() {
         // Desde la 1.3 se instala sola; en las anteriores hay que descargarla una vez
         html += nativo.actualizacionesPermitidas
           ? (nativo.actualizacionesPermitidas() ? `<div class="aviso">${T('<b>Hay una versión nueva de la app.</b> Se instalará sola al salir de la app. Si el móvil pregunta, pulsa «Actualizar».')}</div>` : '')
-          : `<div class="aviso">${T('<b>Hay una versión nueva de la app.</b> Descárgala, abre el archivo y pulsa «Actualizar». No hace falta desinstalar nada, y las siguientes se instalarán solas.')}
-            <br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="${C.esc(paraNavegador('/descargar/'))}">${T('Descargar la versión nueva')}</a>
+          : `<div class="aviso">${T('<b>Hay una versión nueva de la app.</b> Descárgala, abre el archivo y pulsa «Actualizar». No hace falta desinstalar nada, y las siguientes se instalarán solas.')}${descargaApp12()}
             <br><small>${T('Si la página no carga, apaga un momento los datos móviles.')}</small></div>`;
       }
       if (!nativo.notificacionesPermitidas()) {

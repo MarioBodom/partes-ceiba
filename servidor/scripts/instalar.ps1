@@ -45,9 +45,10 @@ if ($ocupado) {
   exit 1
 }
 
-# 2) Regla del Firewall para que los moviles puedan conectarse (solo entrada TCP en ese puerto)
+# 2) Regla del Firewall para que los moviles puedan conectarse (entrada TCP en ese puerto y en el de
+#    la descarga de la app, que es ese + 2; ver puertoNavegador en server.js)
 Get-NetFirewallRule -DisplayName 'Partes Ceiba' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-New-NetFirewallRule -DisplayName 'Partes Ceiba' -Direction Inbound -Protocol TCP -LocalPort $puerto -Action Allow -Profile Any | Out-Null
+New-NetFirewallRule -DisplayName 'Partes Ceiba' -Direction Inbound -Protocol TCP -LocalPort $puerto,($puerto + 2) -Action Allow -Profile Any | Out-Null
 Write-Host "Firewall: abierto el puerto $puerto." -ForegroundColor Green
 
 # 3) Tarea programada: arranca al encender el PC, sin limite de tiempo y se reinicia si falla

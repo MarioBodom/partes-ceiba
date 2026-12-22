@@ -341,6 +341,8 @@
       "<b>Hay una versión nueva de la app.</b> Se instalará sola al salir de la app. Si el móvil pregunta, pulsa «Actualizar».": "<b>Há uma versão nova da app.</b> Instala-se sozinha ao saíres da app. Se o telemóvel perguntar, carrega em «Atualizar».",
       "<b>Hay una versión nueva de la app.</b> Descárgala, abre el archivo y pulsa «Actualizar». No hace falta desinstalar nada, y las siguientes se instalarán solas.": "<b>Há uma versão nova da app.</b> Descarrega-a, abre o ficheiro e carrega em «Atualizar». Não é preciso desinstalar nada, e as próximas instalam-se sozinhas.",
       "Descargar la versión nueva": "Descarregar a versão nova",
+      "Si no se abre, escribe en Chrome:": "Se não abrir, escreve no Chrome:",
+      "Volver a la app": "Voltar à app",
       "Si la página no carga, apaga un momento los datos móviles.": "Se a página não abrir, desliga por um momento os dados móveis.",
       "Instalar aplicaciones desconocidas": "Instalar apps desconhecidas",
       "Permite que Partes Ceiba instale sus actualizaciones. Solo hace falta una vez.": "Permite que a Partes Ceiba instale as suas atualizações. Só é preciso uma vez.",
