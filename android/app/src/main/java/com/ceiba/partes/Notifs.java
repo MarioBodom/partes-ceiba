@@ -82,7 +82,8 @@ final class Notifs {
         String desc = t.optString("descripcion", "");
         String tipo = t.optString("tipologia", "");
         if ("null".equals(tipo)) tipo = "";
-        String titulo = Textos.t(c, recordatorio ? "Sigue pendiente: {u}" : "Nuevo trabajo: {u}", "u", ubic);
+        boolean aMedias = !t.isNull("pausado_en");  // lo empezó otro técnico y hay que terminarlo
+        String titulo = Textos.t(c, recordatorio ? "Sigue pendiente: {u}" : aMedias ? "Para continuar: {u}" : "Nuevo trabajo: {u}", "u", ubic);
         String texto = desc + (tipo.length() > 0 ? "  (" + Textos.t(c, tipo) + ")" : "");
         Notification n = new Notification.Builder(c, CANAL_TRABAJOS)
                 .setSmallIcon(R.drawable.ic_notif)

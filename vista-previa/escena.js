@@ -4,7 +4,7 @@
 {
   const q = (s) => document.querySelector(s);
   const esc = Comun.esc;
-  window.Demo = crearServidorDemo('demo_partes_app_v4');
+  window.Demo = crearServidorDemo('demo_partes_app_v5');
   const marco = q('#app');
   const tel = q('#telefono');
 
@@ -109,7 +109,7 @@
 
   // ---------------------------------------------------------------- Notificaciones
   const textoNotif = (n) => ({
-    tit: T(n.rec ? 'Sigue pendiente: {u}' : 'Nuevo trabajo: {u}', { u: n.t.ubicacion }),
+    tit: T(n.rec ? 'Sigue pendiente: {u}' : n.t.pausado_en ? 'Para continuar: {u}' : 'Nuevo trabajo: {u}', { u: n.t.ubicacion }),
     txt: n.t.descripcion + (n.t.tipologia ? `  (${T(n.t.tipologia)})` : ''),
   });
   const htmlNotif = (n) => {
@@ -200,7 +200,7 @@
     } catch (err) { Comun.toast(err.message); }
   });
   function pintarOtros() {
-    const pend = Demo.trabajos().filter((t) => t.estado === 'Pendiente').sort((a, b) => b.id - a.id);
+    const pend = Demo.pendientes();
     q('#o-lista').innerHTML = pend.length
       ? pend.map((t) => `<div class="o-fila"><span><b>#${t.id} ${esc(t.ubicacion)}</b> · ${esc(t.descripcion)}</span><button class="btn" data-id="${t.id}">Lo coge</button></div>`).join('')
       : '<p class="nota">No hay trabajos pendientes.</p>';

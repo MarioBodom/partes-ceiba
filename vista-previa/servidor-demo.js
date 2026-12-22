@@ -41,6 +41,7 @@
     <rect y="552" width="800" height="48" fill="#000" opacity=".55"/><text x="24" y="584" font-family="sans-serif" font-size="24" fill="#fff">${pie}</text></svg>`);
   const PARED = '<rect width="800" height="600" fill="#e4ddcf"/><rect y="500" width="800" height="100" fill="#b9a68c"/>';
   const FOTOS = {
+    'ej-valvula': dibujo('<rect width="800" height="600" fill="#dfe6e8"/><g stroke="#c3cfd3" stroke-width="3"><path d="M0 150h800M0 300h800M0 450h800M200 0v600M400 0v600M600 0v600"/></g><path d="M0 270h330v70H0zM470 270h330v70H470z" fill="#b87941"/><rect x="320" y="240" width="160" height="130" rx="14" fill="#9aa4a8"/><rect x="385" y="150" width="30" height="95" fill="#7c868a"/><rect x="310" y="130" width="180" height="32" rx="16" fill="#c0392b"/><g fill="#4d97bf"><path d="M330 380q-20 40 0 50 20-10 0-50zM350 440q-18 36 0 46 18-10 0-46zM320 480q-16 32 0 42 16-10 0-42z"/></g><circle cx="330" cy="365" r="50" fill="none" stroke="#d8261c" stroke-width="8"/>', 'Foto de ejemplo: válvula que gotea'),
     'ej-puerta': dibujo(PARED + '<rect x="230" y="20" width="350" height="500" fill="#6b4a2f"/><path d="M250 40h310v410l-22 8-12 20-26 6-14 18-30 0H250z" fill="#a9764a"/><path d="M560 450l-22 8-12 20-26 6-14 18h74z" fill="#3a2716"/><path d="M538 458l-40-34M526 478l-52-18M500 484l-30 4" stroke="#6b4a2f" stroke-width="4"/><path d="M590 508l26-8 14 12-20 10zM548 516l16-7 10 9z" fill="#a9764a"/><rect x="285" y="80" width="240" height="140" fill="none" stroke="#7d5433" stroke-width="7"/><circle cx="282" cy="285" r="13" fill="#d8c27a"/><ellipse cx="520" cy="478" rx="105" ry="62" fill="none" stroke="#d8261c" stroke-width="8"/>', 'Foto de ejemplo: esquina de la puerta'),
     'ej-puerta2': dibujo('<rect width="800" height="600" fill="#a9764a"/><path d="M0 0h800v180H0z" fill="#b5814f"/><path d="M800 170l-90 40-40 80-110 30-50 90-120 30-60 160h470z" fill="#3a2716"/><path d="M710 210l-150-110M670 290l-210-60M560 320l-190-20M510 410l-170 10" stroke="#6b4a2f" stroke-width="9" fill="none"/><path d="M330 600l60-160 120-30 50-90 110-30 40-80 90-40" stroke="#e0b98c" stroke-width="12" fill="none"/>', 'Foto de ejemplo: detalle del golpe'),
     'ej-techo': dibujo('<rect width="800" height="600" fill="#eef0ee"/><path d="M0 380l800-60v280H0z" fill="#cfe0e4"/><g stroke="#b4c9ce" stroke-width="3"><path d="M0 460l800-50M0 530l800-45M160 372v220M330 358v240M500 345v250M670 330v260"/></g><path d="M250 150c40-70 180-80 260-30s60 130-40 150-250 0-220-120z" fill="#d9c79c"/><path d="M300 165c40-40 120-45 170-10s30 75-30 85-160-10-140-75z" fill="#bfa56c"/><g fill="#6fa8c4"><path d="M380 280q-14 26 0 32 14-6 0-32zM430 300q-14 26 0 32 14-6 0-32zM350 330q-12 22 0 28 12-6 0-28z"/></g>', 'Foto de ejemplo: techo del baño'),
@@ -59,12 +60,13 @@
         id, departamento: 'Mantenimiento', fecha: fechaLocal(creado), turno: turnoDe(creado), ubicacion: o.ubic, descripcion: o.desc,
         tipologia: o.tipo || null, estado: o.estado || 'Pendiente', tecnico: o.tec || null, tecnico2: o.tec2 || null,
         observaciones: o.obs || null, creado_por: o.por || 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null,
-        pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, fotos: o.fotos || null, actualizado_en: ahora(creado),
+        pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, fotos: o.fotos || null, fotos_obs: o.fotosObs || null, relevos: null, actualizado_en: ahora(creado),
       };
       if (tr.estado !== 'Pendiente') { const a = hace(o.creado - (o.acepta || 3)); tr.aceptado_en = ahora(a); tr.turno = turnoDe(a); }
       if (o.inicio != null) tr.hora_inicio = ahora(hace(o.inicio));
       if (o.fin != null) tr.hora_fin = ahora(hace(o.fin));
       if (o.pausadoHace != null) tr.pausado_en = ahora(hace(o.pausadoHace));
+      if (o.relevo) tr.relevos = JSON.stringify([{ tecnico: o.relevo[0], tecnico2: null, hora: tr.pausado_en, nota: o.relevo[1], fotos: o.relevo[2] || null, seg: (o.inicio - o.pausadoHace) * 60 }]);
       tr.actualizado_en = tr.hora_fin || tr.hora_inicio || tr.aceptado_en || tr.creado_en;
       lista.push(tr);
     }
@@ -77,12 +79,14 @@
     t({ ubic: 'Bioko', desc: 'Llevar rollo de impresora', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: D + 250, inicio: D + 245, fin: D + 238 });
     t({ ubic: '208', desc: 'Pintar marco de la puerta', tipo: 'Pintura', estado: 'Completado', tec: 'Maiuca', creado: D + 200, inicio: D + 150, fin: D + 60, pausaMin: 20, pausas: 1, obs: 'Pausado para atender una fuga en la 305' });
     t({ ubic: 'Escalera de clientes', desc: 'Sustituir 6 luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Sana', creado: 200, inicio: 190, fin: 120 });
-    t({ ubic: 'Piscina', desc: 'Reparar cama de piscina', tipo: 'Carpintería', estado: 'Completado', tec: 'Nelson', creado: 170, inicio: 160, fin: 110 });
+    t({ ubic: 'Piscina', desc: 'Reparar cama de piscina', tipo: 'Carpintería', estado: 'Completado', tec: 'Nelson', creado: 170, inicio: 160, fin: 110, obs: 'Todo OK' });
     t({ ubic: '113', desc: 'Limpiar rejilla del aire acondicionado', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: 150, inicio: 140, fin: 125 });
     t({ ubic: 'Ascensores clientes', desc: 'Cambiar tapete completo', tipo: 'Varios', estado: 'Completado', tec: 'Eusebio', tec2: 'Nelson', creado: 130, inicio: 120, fin: 70 });
     t({ ubic: '208', desc: 'Cambiar mecanismo de la cisterna', tipo: 'Fontanería', estado: 'En pausa', tec: 'Eusebio', creado: 95, inicio: 85, pausadoHace: 45, pausas: 1 });
     t({ ubic: '315', desc: 'Limpiar agua del techo del baño', tipo: 'Fontanería', estado: 'En progreso', tec: 'Eusebio', creado: 55, inicio: 40, fotos: 'ej-techo' });
     t({ ubic: 'Cocina', desc: 'Desatascar desagüe del fregadero', tipo: 'Fontanería', estado: 'Aprobado', tec: 'Lionel', creado: 20, acepta: 5 });
+    t({ ubic: '221', desc: 'Fuga de agua debajo del lavabo', tipo: 'Fontanería', creado: 110, inicio: 100, pausadoHace: 35, pausas: 1,
+      relevo: ['Sana', 'Cambiado el sifón. Falta cambiar la válvula, que sigue goteando: la pieza está pedida en Economato.', 'ej-valvula'] });
     t({ ubic: 'Lavandería', desc: 'Subir térmico de planchas', tipo: 'Electricidad', creado: 12 });
     t({ ubic: '410', desc: 'Esquina de la puerta rota, roza al cerrar', tipo: 'Carpintería', creado: 7, por: 'Governancia', fotos: 'ej-puerta,ej-puerta2' });
     t({ ubic: '507', desc: 'Puerta de entrada bloqueada, el cliente no puede entrar', tipo: 'Carpintería', creado: 4 });
@@ -137,7 +141,12 @@
     const cambio = () => { guardar(); for (const f of oyentes) setTimeout(f, 0); };
     const porId = (id) => datos.trabajos.find((t) => t.id === id);
     const copia = (t) => (t ? JSON.parse(JSON.stringify(t)) : t);
-    const pendientes = () => datos.trabajos.filter((t) => t.estado === 'Pendiente').sort((a, b) => b.id - a.id).map(copia);
+    // Primero los que otro técnico dejó a medias (pendientes con «pausado_en»)
+    const soltadoEn = (t) => (t.estado === 'Pendiente' && t.pausado_en ? relevosDe(t).at(-1).hora : '');
+    const porPrioridad = (a, b) => soltadoEn(b).localeCompare(soltadoEn(a)) || b.id - a.id;
+    const pendientes = () => datos.trabajos.filter((t) => t.estado === 'Pendiente').sort(porPrioridad).map(copia);
+    const relevosDe = (t) => (t.relevos ? JSON.parse(t.relevos) : []);
+    const tecnicosDe = (t) => [...new Set([...relevosDe(t), t].flatMap((x) => [x.tecnico, x.tecnico2]).filter(Boolean))];
     const ordenEstado = { Pendiente: 0, Aprobado: 1, 'En progreso': 2, 'En pausa': 3, Completado: 4 };
 
     // ---------------------------------------------------------- Tiempo real
@@ -158,7 +167,12 @@
       difundir({ tipo: 'conectados', lista }, (c) => c.sesion.rol === 'responsable');
       cambio();
     }
-    const evento = (tipo, t) => { difundir({ tipo, trabajo: copia(t) }); cambio(); };
+    const evento = (tipo, t, salvo) => {
+      const esEl = (c) => !!salvo && c.sesion.rol === 'tecnico' && c.sesion.nombre === salvo;
+      difundir({ tipo, trabajo: copia(t) }, (c) => !esEl(c));
+      if (salvo) difundir({ tipo: 'actualizado', trabajo: copia(t) }, esEl);
+      cambio();
+    };
 
     const ultimoAviso = new Map();
     for (const t of datos.trabajos) if (t.estado === 'Pendiente') ultimoAviso.set(t.id, Date.now());
@@ -230,7 +244,7 @@
       const d = new Date();
       const t = { id: ++datos.seq, departamento: 'Mantenimiento', fecha: fechaLocal(d), turno: turnoDe(d), ubicacion, descripcion, tipologia: tipologia || null,
         estado: 'Pendiente', tecnico: null, tecnico2: null, observaciones: null, creado_por: quien, creado_en: ahora(d), aceptado_en: null, hora_inicio: null, hora_fin: null,
-        pausado_en: null, pausa_seg: 0, pausas: 0, fotos: listaFotos(b.fotos), actualizado_en: ahora(d) };
+        pausado_en: null, pausa_seg: 0, pausas: 0, fotos: listaFotos(b.fotos), fotos_obs: null, relevos: null, actualizado_en: ahora(d) };
       datos.trabajos.push(t);
       ultimoAviso.set(t.id, Date.now());
       const p = b.predeterminado && datos.predeterminados.find((x) => x.id === Number(b.predeterminado));
@@ -242,7 +256,7 @@
       const t = porId(id);
       if (!t) throw new ErrorApi(404, 'El trabajo no existe (puede que se haya borrado)');
       const ya = ahora();
-      let otros = [];
+      let otros = [], soltado = false;
       const pausar = (x) => Object.assign(x, { estado: 'En pausa', pausado_en: ya, pausas: (x.pausas || 0) + 1, actualizado_en: ya });
       switch (b.estado) {
         case 'Aprobado':
@@ -251,8 +265,8 @@
           break;
         case 'En progreso':
           if (!['Aprobado', 'En pausa'].includes(t.estado) || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes empezar o reanudar un trabajo asignado a ti');
-          if (t.estado === 'En pausa') Object.assign(t, { estado: 'En progreso', pausa_seg: (t.pausa_seg || 0) + segundosEntre(t.pausado_en, ya), pausado_en: null });
-          else Object.assign(t, { estado: 'En progreso', hora_inicio: ya });
+          if (t.pausado_en) Object.assign(t, { pausa_seg: (t.pausa_seg || 0) + segundosEntre(t.pausado_en, ya), pausado_en: null });
+          Object.assign(t, { estado: 'En progreso', hora_inicio: t.hora_inicio || ya });
           otros = datos.trabajos.filter((x) => x.id !== id && x.tecnico === yo && x.estado === 'En progreso');
           otros.forEach(pausar);
           break;
@@ -262,10 +276,22 @@
           break;
         case 'Completado':
           if (t.estado !== 'En progreso' || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes completar un trabajo en progreso y asignado a ti');
-          Object.assign(t, { estado: 'Completado', hora_fin: ya });
-          if (b.observaciones != null && texto(b.observaciones) !== '') t.observaciones = texto(b.observaciones);
+          if (!texto(b.observaciones) && !t.observaciones) throw new ErrorApi(400, 'Escribe algo en las observaciones o marca que está todo OK');
+          Object.assign(t, { estado: 'Completado', hora_fin: ya, observaciones: texto(b.observaciones) || t.observaciones });
           break;
         case 'Pendiente':
+          if (t.tecnico === yo && ['En progreso', 'En pausa'].includes(t.estado)) {
+            const nota = texto(b.observaciones);
+            if (!nota) throw new ErrorApi(400, 'Escribe qué has hecho y qué falta, para quien lo siga');
+            const antes = relevosDe(t);
+            const seg = Math.max(0, tiempos(t).trabajo - antes.reduce((s, x) => s + x.seg, 0));
+            antes.push({ tecnico: yo, tecnico2: t.tecnico2, hora: ya, nota, fotos: t.fotos_obs || null, seg });
+            Object.assign(t, { estado: 'Pendiente', tecnico: null, tecnico2: null, aceptado_en: null, pausas: (t.pausas || 0) + (t.pausado_en ? 0 : 1),
+              pausado_en: t.pausado_en || ya, relevos: JSON.stringify(antes), observaciones: null, fotos_obs: null });
+            soltado = true;
+            ultimoAviso.set(id, Date.now());
+            break;
+          }
           if (t.estado !== 'Aprobado' || t.tecnico !== yo) throw new ErrorApi(409, 'Solo puedes devolver un trabajo aprobado que no hayas empezado');
           Object.assign(t, { estado: 'Pendiente', tecnico: null, tecnico2: null, aceptado_en: null });
           ultimoAviso.set(id, Date.now());
@@ -275,7 +301,7 @@
       }
       t.actualizado_en = ya;
       for (const x of otros) evento('actualizado', x);
-      evento(t.estado === 'Pendiente' ? 'nuevo' : 'actualizado', t);
+      evento(t.estado === 'Pendiente' ? 'nuevo' : 'actualizado', t, soltado ? yo : null);
       return { ...copia(t), pausados: otros.map((x) => x.id) };
     }
 
@@ -342,27 +368,34 @@
             const enFechas = (!desde || t.fecha >= desde) && (!hasta || t.fecha <= hasta);
             if ((desde || hasta) && !(enFechas || (abiertos && t.estado !== 'Completado'))) return false;
             if (estado && t.estado !== estado) return false;
-            if (tecnico && t.tecnico !== tecnico && t.tecnico2 !== tecnico) return false;
+            if (tecnico && !tecnicosDe(t).includes(tecnico)) return false;
             return true;
           })
-          .sort((a, b) => ordenEstado[a.estado] - ordenEstado[b.estado] || b.id - a.id)
+          .sort((a, b) => ordenEstado[a.estado] - ordenEstado[b.estado] || porPrioridad(a, b))
           .map(copia);
       }
       if (ruta === '/api/fotos' && m === 'POST') {
-        exigir(s, 'responsable');
+        exigir(s);
         const id = 'f' + Math.random().toString(16).slice(2);
         datos.fotos[id] = b.foto;
         return { id };
       }
       if (ruta === '/api/trabajos' && m === 'POST') { exigir(s, 'responsable'); return crearTrabajo(b, s.nombre); }
-      const mId = ruta.match(/^\/api\/trabajos\/(\d+)(\/estado)?$/);
+      const mId = ruta.match(/^\/api\/trabajos\/(\d+)(\/estado|\/fotos)?$/);
       if (mId) {
         exigir(s);
         const id = Number(mId[1]);
         const t = porId(id);
         if (!t) throw new ErrorApi(404, 'El trabajo no existe (puede que se haya borrado)');
         if (!mId[2] && m === 'GET') return copia(t);
-        if (mId[2] && m === 'POST') { exigir(s, 'tecnico'); return cambiarEstado(id, s.nombre, b); }
+        if (mId[2] === '/fotos' && m === 'POST') {
+          exigir(s, 'tecnico');
+          if (t.tecnico !== s.nombre || !['En progreso', 'En pausa'].includes(t.estado)) throw new ErrorApi(409, 'Solo puedes añadir fotos a un trabajo empezado y asignado a ti');
+          t.fotos_obs = listaFotos(b.fotos);
+          evento('actualizado', t);
+          return copia(t);
+        }
+        if (mId[2] === '/estado' && m === 'POST') { exigir(s, 'tecnico'); return cambiarEstado(id, s.nombre, b); }
         if (!mId[2] && m === 'PUT') {
           exigir(s, 'responsable');
           const antes = t.estado;
@@ -378,7 +411,12 @@
           if (b.tecnico2 !== undefined) { const t2 = valido(b.tecnico2, t.tecnico2); c.tecnico2 = t2 && t2 !== c.tecnico ? t2 : null; }
           if (b.estado !== undefined && ESTADOS.includes(b.estado)) c.estado = b.estado;
           const ya = ahora();
-          const sinHoras = () => Object.assign(c, { hora_inicio: null, hora_fin: null, pausado_en: null, pausa_seg: 0, pausas: 0 });
+          const aMedias = !!t.pausado_en && ['Pendiente', 'Aprobado'].includes(t.estado);
+          const sinHoras = () => {
+            if (aMedias) return;
+            Object.assign(c, { hora_inicio: null, hora_fin: null, pausado_en: null, pausa_seg: 0, pausas: 0 });
+            if (c.relevos) c.relevos = JSON.stringify(relevosDe(c).map((x) => ({ ...x, seg: 0 })));
+          };
           const cerrarPausa = () => { if (c.pausado_en) { c.pausa_seg = (c.pausa_seg || 0) + segundosEntre(c.pausado_en, ya); c.pausado_en = null; } };
           if (c.estado === 'Pendiente') { Object.assign(c, { tecnico: null, tecnico2: null, aceptado_en: null }); sinHoras(); }
           else {
@@ -449,7 +487,8 @@
           const tt = tiempos(t);
           const dur = t.hora_fin && tt.trabajo != null ? Math.round(tt.trabajo / 60) : '';
           const pau = t.hora_inicio && tt.pausa ? Math.round(tt.pausa / 60) : '';
-          return [f(t.fecha), t.turno, [t.tecnico, t.tecnico2].filter(Boolean).join('/'), t.ubicacion, t.descripcion, h(t.hora_inicio), h(t.hora_fin), t.estado, t.tipologia, t.observaciones, dur, pau]
+          const obs = [...relevosDe(t).map((r) => `${r.tecnico} (${f(r.hora.slice(0, 10))} ${h(r.hora)}): ${r.nota}`), t.observaciones].filter(Boolean).join(' | ');
+          return [f(t.fecha), t.turno, tecnicosDe(t).join('/'), t.ubicacion, t.descripcion, h(t.hora_inicio), h(t.hora_fin), t.estado, t.tipologia, obs, dur, pau]
             .map((v) => (v == null ? '' : String(v)));
         }));
     }
@@ -470,7 +509,7 @@
         const auth = (init.headers && (init.headers.Authorization || init.headers.authorization)) || '';
         const token = auth.startsWith('Bearer ') ? auth.slice(7) : u.searchParams.get('token') || '';
         let cuerpo = {};
-        const esFoto = init.body instanceof Blob;
+        const esFoto = !!init.body && typeof init.body.arrayBuffer === 'function';  // «instanceof Blob» no vale: viene de otro marco
         try { if (init.body && !esFoto) cuerpo = JSON.parse(init.body); } catch { /* */ }
         return new Promise((resolve) => {
           const lector = esFoto && new FileReader();
@@ -486,11 +525,12 @@
       exportarCsv,
       filasCsv,
       trabajos: () => datos.trabajos.map(copia),
+      pendientes,
       conectados,
       alCambiar(f) { oyentes.push(f); },
       crearTrabajoComoJoaquin(b) { return crearTrabajo(b, 'Joaquín'); },
       /** Hace una acción como si la hiciera ese técnico desde su móvil */
-      comoTecnico(nombre, id, estado) { return cambiarEstado(id, nombre, { estado }); },
+      comoTecnico(nombre, id, estado, observaciones) { return cambiarEstado(id, nombre, { estado, observaciones }); },
       /** Simula que ese técnico tiene (o no) la app con sesión iniciada */
       appConectada(nombre, si) {
         if (si && !appsConectadas[nombre]) {

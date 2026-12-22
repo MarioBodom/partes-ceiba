@@ -25,6 +25,7 @@ final class Textos {
         // Avisos de trabajos
         PT.put("Nuevo trabajo: {u}", "Trabalho novo: {u}");
         PT.put("Sigue pendiente: {u}", "Ainda pendente: {u}");
+        PT.put("Para continuar: {u}", "Para continuar: {u}");
         PT.put("Pulsa para verlo y aceptarlo.", "Carrega para o ver e aceitar.");
         PT.put("Electricidad", "Eletricidade");
         PT.put("Fontanería", "Canalização");

@@ -44,6 +44,13 @@
                 android:value="Conexion permanente con el servidor local del hotel para recibir avisos de trabajos nuevos" />
         </service>
 
+        <!-- Donde la cámara deja la foto que se hace desde la app (ver FotoProvider.java) -->
+        <provider
+            android:name=".FotoProvider"
+            android:authorities="com.ceiba.partes.fotos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <receiver
             android:name=".ResultadoInstalacion"
             android:exported="false" />

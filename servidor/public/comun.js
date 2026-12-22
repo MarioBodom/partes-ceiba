@@ -46,7 +46,7 @@ const Comun = (() => {
   let version = null;
   function mirarVersion(v) {
     if (!version || version === v) { version = v; return; }
-    const ocupado = () => !!document.querySelector('#modal:not(.oculto)')
+    const ocupado = () => !!document.querySelector('#modal:not(.oculto), .ventana, .foto-sube')
       || [...document.querySelectorAll('textarea, input')].some((el) =>
         el.offsetParent && (el === document.activeElement || (el.tagName === 'TEXTAREA' && el.value.trim())));
     const probar = () => { if (ocupado()) setTimeout(probar, 15000); else location.reload(); };
@@ -122,12 +122,20 @@ const Comun = (() => {
     if (!ini || !fin) return '';
     return textoMin(msDe(fin) - msDe(ini));
   }
-  /** Tiempo trabajado y en pausa de un trabajo, en ms. Si no ha terminado, hasta ahora. */
-  function tiempos(t) {
+  /** Tiempo trabajado y en pausa de un trabajo, en ms. Si no ha terminado, hasta ahora.
+      Con «tecnico», solo lo que ha trabajado él (si el trabajo ha pasado por varios). */
+  function tiempos(t, tecnico) {
     if (!t.hora_inicio) return { trabajo: null, pausa: 0 };
     const fin = t.hora_fin ? msDe(t.hora_fin) : ahoraServidor();
     const pausa = (t.pausa_seg || 0) * 1000 + (t.pausado_en ? Math.max(0, fin - msDe(t.pausado_en)) : 0);
-    return { trabajo: Math.max(0, fin - msDe(t.hora_inicio) - pausa), pausa };
+    let trabajo = Math.max(0, fin - msDe(t.hora_inicio) - pausa);
+    const relevos = relevosDe(t);
+    if (tecnico && relevos.length) {
+      const suma = (l) => l.reduce((s, r) => s + r.seg * 1000, 0);
+      const es = (x) => x.tecnico === tecnico || x.tecnico2 === tecnico;
+      trabajo = suma(relevos.filter(es)) + (es(t) ? Math.max(0, trabajo - suma(relevos)) : 0);
+    }
+    return { trabajo, pausa };
   }
   function claseEstado(e) { return 'estado estado-' + String(e).replace(/\s+/g, '-'); }
   function hoy() {
@@ -142,6 +150,26 @@ const Comun = (() => {
   const fotosDe = (t) => (t && t.fotos ? t.fotos.split(',') : []);
   const urlFoto = (id) => `/api/fotos/${id}.jpg?token=${encodeURIComponent((sesion() || {}).token || '')}`;
   const chipFotos = (t) => (t.fotos ? `<span class="chip-fotos">📷 ${fotosDe(t).length}</span>` : '');
+  /** Miniaturas que se abren en grande al tocarlas. ids: texto separado por comas */
+  const miniaturas = (ids) => `<div class="fotos">${ids.split(',').map((f, i) => `<div class="foto"><button type="button" data-ver-fotos="${esc(ids)}" data-i="${i}" aria-label="${T('Ver la foto')}"><img src="${esc(urlFoto(f))}" alt=""></button></div>`).join('')}</div>`;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-ver-fotos]');
+    if (b) verFotos(b.dataset.verFotos.split(','), Number(b.dataset.i));
+  });
+
+  // ------------------------------------------------------------ Observaciones y trabajos que siguen otros
+  // «Todo OK» se guarda en español, como los estados, y se traduce al enseñarlo
+  const TODO_OK = 'Todo OK';
+  const textoObs = (o) => (o === TODO_OK ? T(TODO_OK) : o || '');
+  /** Lo que dejó cada técnico que soltó el trabajo sin terminar: [{tecnico, tecnico2, hora, nota, fotos, seg}] */
+  function relevosDe(t) { try { return JSON.parse(t.relevos) || []; } catch { return []; } }
+  const tecnicosDe = (t) => [...new Set([...relevosDe(t), t].flatMap((x) => [x.tecnico, x.tecnico2]).filter(Boolean))];
+  /** Trabajo empezado que espera a que otro lo siga */
+  const aMedias = (t) => t.estado === 'Pendiente' && !!t.pausado_en;
+  const chipAMedias = (t) => (aMedias(t) ? `<span class="chip-medias">🔁 ${T('Para continuar')}</span>` : '');
+  const htmlRelevos = (t) => relevosDe(t).map((r) => `<div class="relevo"><b>🔁 ${T('{t} lo dejó a medias', { t: esc([r.tecnico, r.tecnico2].filter(Boolean).join(' + ')) })}</b>
+    <small>${fechaHora(r.hora)}${r.seg ? ` · ${T('trabajó {m}', { m: textoMin(r.seg * 1000) })}` : ''}</small><p>${esc(r.nota)}</p>${r.fotos ? miniaturas(r.fotos) : ''}</div>`).join('');
+
   /** Reduce una foto a 1600 px como mucho (unos 300 KB) para que suba y se abra rápido.
       De una en una: varias fotos grandes a la vez pueden dejar sin memoria a un móvil. */
   let colaFotos = Promise.resolve();
@@ -166,6 +194,70 @@ const Comun = (() => {
     x.drawImage(img, 0, 0, lienzo.width, lienzo.height);
     URL.revokeObjectURL(url);
     return new Promise((si, no) => lienzo.toBlob((b) => (b ? si(b) : no(new Error('canvas'))), 'image/jpeg', 0.82));
+  }
+
+  /** Cuadro para añadir y quitar fotos. Se suben al momento; ids() da la lista para guardarla con el trabajo.
+      o: { max, camara: botón aparte para la cámara, alError(texto), alCambiar(ids) } */
+  function selectorFotos(inicial, o) {
+    const max = o.max || 6;
+    const lista = inicial.map((id) => ({ id }));
+    const el = document.createElement('div');
+    el.innerHTML = '<div class="fotos"></div><input type="file" accept="image/*" multiple hidden><input type="file" accept="image/*" capture="environment" hidden>';
+    const [cont, galeria, camara] = el.children;
+    for (const i of [galeria, camara]) i.addEventListener('change', () => anadir([...i.files]));
+    const listas = () => lista.filter((f) => f.id).map((f) => f.id);
+    const cambio = () => { if (o.alCambiar) o.alCambiar(listas()); };
+    const mas = (de, icono, txt, nota) => `<button type="button" class="foto-mas" data-mas="${de}">${icono}<b>${txt}</b>${nota ? `<small>${nota}</small>` : ''}</button>`;
+
+    function pintar() {
+      cont.innerHTML = lista.map((f, i) => `<div class="foto">${f.id
+        ? `<button type="button" data-ver="${f.id}" aria-label="${T('Ver la foto')}"><img src="${esc(urlFoto(f.id))}" alt=""></button>` : `<span class="foto-sube">${T('Subiendo…')}</span>`}
+        <button type="button" class="foto-x" data-quitar="${i}" aria-label="${T('Quitar la foto')}">✕</button></div>`).join('')
+        + (lista.length >= max ? '' : o.camara ? mas('camara', '📷', T('Hacer foto')) + mas('galeria', '🖼️', T('Elegir fotos')) : mas('galeria', '📷', T('Añadir fotos'), T('o arrástralas aquí')));
+    }
+    cont.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.mas) { const i = b.dataset.mas === 'camara' ? camara : galeria; i.value = ''; i.click(); }  // vaciarlo deja elegir otra vez la misma
+      else if (b.dataset.ver) verFotos(listas(), listas().indexOf(b.dataset.ver));
+      else { const [f] = lista.splice(Number(b.dataset.quitar), 1); pintar(); if (f.id) cambio(); }
+    });
+
+    async function subir(f, archivo) {
+      try {
+        let foto;
+        try { foto = await reducirFoto(archivo); } catch { throw new Error(T('No se puede abrir «{n}». Usa una foto JPG o PNG.', { n: archivo.name || T('la foto') })); }
+        f.id = (await api('POST', '/api/fotos', foto)).id;
+        if (lista.includes(f)) cambio();
+      } catch (e) {
+        if (lista.includes(f)) lista.splice(lista.indexOf(f), 1);  // puede que ya la haya quitado
+        o.alError(e.message);
+      }
+      pintar();
+    }
+    function anadir(archivos) {
+      const fotos = archivos.filter((a) => /^image\//.test(a.type) || /\.(jpe?g|png|webp|heic)$/i.test(a.name));
+      if (!fotos.length) return;
+      o.alError('');
+      if (lista.length + fotos.length > max) o.alError(T('Como mucho {n} fotos por trabajo', { n: max }));
+      for (const a of fotos.slice(0, max - lista.length)) {
+        const f = { id: null };
+        lista.push(f);
+        f.fin = subir(f, a);
+      }
+      pintar();
+    }
+    pintar();
+    return {
+      el,
+      pintar,
+      anadir,
+      /** Espera a que terminen de subir y devuelve la lista de ids */
+      async ids() { await Promise.all(lista.map((f) => f.fin)); return listas(); },
+      subiendo: () => lista.some((f) => !f.id),
+      total: () => lista.length,
+      actuales: listas,
+    };
   }
 
   // Visor a pantalla completa: pasar de foto y ampliar (dos dedos, doble toque o rueda del ratón)
@@ -270,5 +362,6 @@ const Comun = (() => {
   }
 
   return { sesion, guardarSesion, api, tiempoReal, esc, fecha, hora, fechaHora, duracion, tiempos, textoMin, horaServidor, claseEstado, hoy, haceDias, toast,
-    fotosDe, urlFoto, chipFotos, reducirFoto, verFotos, cerrarVisor, visorAbierto };
+    TODO_OK, textoObs, relevosDe, tecnicosDe, aMedias, chipAMedias, htmlRelevos,
+    fotosDe, urlFoto, chipFotos, miniaturas, selectorFotos, verFotos, cerrarVisor, visorAbierto };
 })();

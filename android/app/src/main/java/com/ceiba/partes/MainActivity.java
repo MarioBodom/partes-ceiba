@@ -3,6 +3,7 @@ package com.ceiba.partes;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -11,6 +12,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -48,6 +50,11 @@ public class MainActivity extends Activity {
     private Button botonReintentar;
     private Button botonCambiar;
     private boolean errorCarga = false;
+
+    private static final int PEDIR_FOTOS = 40;
+    /** Respuesta que espera la web mientras se elige o se hace una foto. */
+    private ValueCallback<Uri[]> esperaFotos;
+    private Uri fotoCamara;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -111,8 +118,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
-        visible = false;
         super.onStop();
+        if (esperaFotos != null) return;  // está en la cámara o la galería: no es salir (si no, podría actualizarse a mitad)
+        visible = false;
         Actualizador.alSalir(this);
     }
 
@@ -140,7 +148,12 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setSupportZoom(false);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> respuesta, FileChooserParams p) {
+                return pedirFotos(respuesta, p.isCaptureEnabled(), p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            }
+        });
         web.addJavascriptInterface(new Puente(), "AndroidApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -162,6 +175,51 @@ public class MainActivity extends Activity {
                 if (!errorCarga) panelError.setVisibility(View.GONE);
             }
         });
+    }
+
+    // ------------------------------------------------------------------ Fotos de las observaciones
+    private boolean pedirFotos(ValueCallback<Uri[]> respuesta, boolean camara, boolean varias) {
+        if (esperaFotos != null) esperaFotos.onReceiveValue(null);
+        esperaFotos = respuesta;
+        fotoCamara = null;
+        Intent i;
+        if (camara) {
+            fotoCamara = FotoProvider.nueva(this);
+            i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, fotoCamara);
+            i.setClipData(ClipData.newRawUri("", fotoCamara));
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else {
+            i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, varias);
+        }
+        try {
+            startActivityForResult(i, PEDIR_FOTOS);
+        } catch (Exception e) {  // sin aplicación de cámara o de galería
+            esperaFotos = null;
+            respuesta.onReceiveValue(null);
+        }
+        return true;
+    }
+
+    @Override
+    protected void onActivityResult(int pedido, int resultado, Intent datos) {
+        super.onActivityResult(pedido, resultado, datos);
+        if (pedido != PEDIR_FOTOS || esperaFotos == null) return;
+        Uri[] fotos = null;
+        if (resultado == RESULT_OK) {
+            if (fotoCamara != null) {
+                fotos = new Uri[] { fotoCamara };
+            } else if (datos != null && datos.getClipData() != null) {
+                ClipData c = datos.getClipData();
+                fotos = new Uri[c.getItemCount()];
+                for (int n = 0; n < fotos.length; n++) fotos[n] = c.getItemAt(n).getUri();
+            } else if (datos != null && datos.getData() != null) {
+                fotos = new Uri[] { datos.getData() };
+            }
+        }
+        ValueCallback<Uri[]> r = esperaFotos;
+        esperaFotos = null;
+        r.onReceiveValue(fotos);
     }
 
     private String base() {
@@ -370,6 +428,12 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() { pedirServidor(true); }
             });
+        }
+
+        /** La web lo mira para saber si esta versión de la app deja hacer y elegir fotos. */
+        @JavascriptInterface
+        public boolean fotos() {
+            return true;
         }
 
         @JavascriptInterface

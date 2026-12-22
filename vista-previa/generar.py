@@ -91,7 +91,7 @@ web = f'''<!DOCTYPE html>
 {con_idioma()}
 <script>{guard(parecidos)}</script>
 <script>{guard(servidor)}
-window.Demo = crearServidorDemo('demo_partes_web_v5');
+window.Demo = crearServidorDemo('demo_partes_web_v6');
 const fetchOriginal = window.fetch;
 window.fetch = (u, i) => (String(u).startsWith('/api/') ? Demo.fetch(u, i) : fetchOriginal(u, i));
 window.WebSocket = Demo.WS;
@@ -130,7 +130,8 @@ window.AndroidApp = {
   cambiarIdioma: function (id) { if (P.Movil.cambiarIdioma) P.Movil.cambiarIdioma(id); },
   actualizacionesPermitidas: function () { return P.Movil.instalarPermitido; },
   pedirPermisoActualizar: function () { P.Movil.pedirActualizar(); },
-  version: function () { return '1.3'; }
+  fotos: function () { return true; },
+  version: function () { return '1.4'; }
 };
 '''
 movil = f'''<!DOCTYPE html>

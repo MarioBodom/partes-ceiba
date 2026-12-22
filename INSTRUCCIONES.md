@@ -77,6 +77,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
     - **Trabajos predeterminados:** arriba de la ventana de nuevo trabajo hay un buscador para elegir un trabajo que se repite (por ejemplo «Revisar aire acondicionado»). Rellena la descripción y la tipología; la ubicación se pone cada vez. La lista es la misma para todos los responsables. Solo el administrador ve **☆ Guardar como predeterminado**, que añade a la lista lo que ha escrito y avisa si ya existe uno igual o parecido, en español o en portugués (sin fijarse en tildes, mayúsculas ni sinónimos como «AC» = «ar condicionado»), y **Gestionar lista**, donde se editan, se borran, se juntan los repetidos y se cambian los sinónimos.
     - **Lista de trabajos** con su estado, técnico y horas de inicio, fin y duración. Se actualiza sola en cuanto un técnico acepta, empieza, pausa o termina.
     - **Duración = tiempo trabajado sin contar las pausas.** En los trabajos en marcha va contando sola (⏱ en progreso, ⏸ en pausa) y debajo sale el tiempo que estuvo en pausa. Arriba a la derecha, **Tiempo trabajado** suma lo que se ve en la lista: eligiendo un técnico o un periodo se ve el total de ese técnico o de esos días.
+    - **Observaciones de los técnicos:** salen debajo de la descripción, con sus fotos (📷). Si un técnico dejó el trabajo a medias, sale su nota con 🔁 y el trabajo va el primero de los pendientes.
     - Arriba ve **qué técnicos están recibiendo avisos en ese momento** (🟢 app con avisos, 🟡 solo navegador, ⚪ desconectado).
     - Pulsando un trabajo puede **corregirlo**: cambiar el técnico, añadir un **compañero** (cuando lo hacen dos), cambiar el estado, el turno o las observaciones, o borrarlo.
     - **Exportar a Excel:** descarga los trabajos del periodo elegido con las mismas columnas del Excel actual (Fecha, Turno, Nombre del Técnico, Área / Ubicación, Descripción, Hora inicio, Hora final, Estado, Tipología, Observaciones) y dos más al final: **Duración (min)** sin pausas y **Pausas (min)**, en números para poder sumarlas en Excel.
@@ -121,9 +122,11 @@ Algunas marcas cierran las apps en segundo plano aunque se haya permitido la bat
 4. Cuando vayas a empezarlo: **▶ Empezar** → **En progreso** (se guarda la **hora de inicio**).
 5. Si sale algo urgente a mitad: **⏸ Pausar** → **En pausa**. Mientras está en pausa no cuenta el tiempo. Para seguir: **▶ Reanudar el trabajo**.
     Si empiezas o reanudas otro trabajo sin pausar el que tenías en marcha, ese se pone en pausa solo (nadie hace dos a la vez).
-6. Al acabar: escribe observaciones si hace falta y pulsa **✔ Marcar como completado** (se guarda la **hora final**).
-7. Si aceptaste uno por error y aún no lo has empezado: **Devolver**. Vuelve a Pendiente y se avisa otra vez a todos.
-8. **Al terminar el turno: Salir.** Con la sesión cerrada ya no llegan avisos (por ejemplo, en los días libres).
+6. **Si no puedes terminarlo** (acaba tu turno, falta una pieza…): **🔁 No puedo terminarlo: dejarlo para otro** y escribe qué has hecho y qué falta. El trabajo vuelve a la lista **el primero**, marcado **Para continuar**, con tu nota y tus fotos, y se avisa a los demás. El que lo coge sigue con el tiempo donde estaba; la espera no cuenta.
+7. Al acabar: escribe las **observaciones** (desperfectos, material…), añade fotos si hace falta (**📷 Hacer foto** o **Elegir fotos**, hasta 6) y pulsa **✔ Marcar como completado** (se guarda la **hora final**).
+    Las observaciones son obligatorias: si no has escrito nada, la app pregunta si quieres rellenarlas o si **está todo OK**.
+8. Si aceptaste uno por error y aún no lo has empezado: **Devolver**. Vuelve a Pendiente y se avisa otra vez a todos.
+9. **Al terminar el turno: Salir.** Con la sesión cerrada ya no llegan avisos (por ejemplo, en los días libres).
 
 El idioma se cambia con el botón **PT / ES** de arriba; también cambia el de los avisos del móvil.
 
@@ -177,7 +180,8 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 - **Dos técnicos en el mismo trabajo:** el trabajo lo acepta uno (queda asignado a él) y Joaquín puede añadir un **compañero** desde su web. En el Excel exportado salen como `Nelson/Eusebio`, igual que ahora.
 - **Turno:** se calcula solo con la hora en que se acepta el trabajo (Mañana desde 07:00, Tarde desde 15:00, Noche desde 23:00). Si los horarios son otros, cámbialos en `config.json`.
 - **Tipología:** la elige Joaquín al crear el trabajo (opcional). He añadido **Albañilería** porque aparece en el Excel actual.
-- **Observaciones:** el técnico puede escribirlas al completar el trabajo; Joaquín también puede editarlas.
+- **Observaciones:** son obligatorias al completar (o «Todo OK»); Joaquín también puede editarlas.
+- **Trabajos que pasan de un técnico a otro:** en el Excel salen todos los técnicos, y las notas de cada uno delante de las observaciones finales. Al elegir un técnico en la web, el tiempo trabajado suma solo su parte.
 - **Acceso de Joaquín con PIN,** para que un técnico no pueda crear ni borrar trabajos desde la web.
 - **Técnicos: nombre + código del hotel** (el código solo la primera vez en cada móvil), para que un huésped del WiFi de clientes no pueda entrar como técnico.
 - **iPhone:** queda para una fase posterior. Los técnicos con iPhone pueden usar la web `http://IP:8085/app/` en Safari mientras está abierta, pero sin avisos con el móvil bloqueado.

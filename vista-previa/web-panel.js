@@ -32,18 +32,19 @@
     }));
     const abiertos = Demo.trabajos().filter((t) => t.estado !== 'Completado').sort((a, b) => a.id - b.id);
     const opciones = tecs.map((n) => `<option>${esc(n)}</option>`).join('');
+    const soltar = (t) => `<button class="btn" data-id="${t.id}" data-e="Pendiente" data-tec="${esc(t.tecnico)}">lo deja para otro</button>`;
     q('#demo-trab').innerHTML = abiertos.length ? abiertos.map((t) => {
       let accion = '';
       if (t.estado === 'Pendiente') accion = `<select data-sel="${t.id}" aria-label="Técnico">${opciones}</select><button class="btn" data-id="${t.id}" data-e="Aprobado">acepta</button>`;
       if (t.estado === 'Aprobado') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-tec="${esc(t.tecnico)}">${esc(t.tecnico)} empieza</button>`;
-      if (t.estado === 'En progreso') accion = `<button class="btn" data-id="${t.id}" data-e="Completado" data-tec="${esc(t.tecnico)}">${esc(t.tecnico)} termina</button><button class="btn" data-id="${t.id}" data-e="En pausa" data-tec="${esc(t.tecnico)}">pausa</button>`;
-      if (t.estado === 'En pausa') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-tec="${esc(t.tecnico)}">${esc(t.tecnico)} reanuda</button>`;
+      if (t.estado === 'En progreso') accion = `<button class="btn" data-id="${t.id}" data-e="Completado" data-tec="${esc(t.tecnico)}">${esc(t.tecnico)} termina</button><button class="btn" data-id="${t.id}" data-e="En pausa" data-tec="${esc(t.tecnico)}">pausa</button>${soltar(t)}`;
+      if (t.estado === 'En pausa') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-tec="${esc(t.tecnico)}">${esc(t.tecnico)} reanuda</button>${soltar(t)}`;
       return `<div class="demo-fila"><div><b>#${t.id} ${esc(t.ubicacion)}</b> <span class="${Comun.claseEstado(t.estado)}">${esc(t.estado)}</span></div><div class="demo-acc">${accion}</div></div>`;
     }).join('') : '<p class="demo-nota">No hay trabajos abiertos. Crea uno con «+ Crear nuevo trabajo».</p>';
     q('#demo-trab').querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       const id = Number(b.dataset.id);
       const tec = b.dataset.tec || q(`[data-sel="${id}"]`).value;
-      try { Demo.comoTecnico(tec, id, b.dataset.e); } catch (e) { Dialogo.aviso(e.message); }
+      try { Demo.comoTecnico(tec, id, b.dataset.e, { Completado: 'Todo OK', Pendiente: 'Se acaba mi turno. Falta terminarlo: he dejado las herramientas en el taller.' }[b.dataset.e]); } catch (e) { Dialogo.aviso(e.message); }
     }));
   }
   Demo.alCambiar(pintar);
