@@ -114,13 +114,17 @@ function alMensaje(msg) {
     const t = msg.trabajo;
     const antes = trabajos.find((x) => x.id === t.id);
     if (antes && antes.estado !== t.estado) {
-      const txt = { Aprobado: '{t} ha aceptado: {u}', 'En progreso': antes.estado === 'En pausa' ? '{t} ha reanudado: {u}' : '{t} ha empezado: {u}',
+      const txt = { Aprobado: '{t} ha aceptado: {u}', 'En progreso': antes.hora_inicio ? '{t} ha reanudado: {u}' : '{t} ha empezado: {u}',
         'En pausa': '{t} ha pausado: {u}', Completado: '{t} ha completado: {u}' }[t.estado];
       if (txt) C.toast(T(txt, { t: t.tecnico, u: t.ubicacion }));
     }
     resaltar.add(t.id);
   }
-  if (msg.tipo === 'nuevo') resaltar.add(msg.trabajo.id);
+  if (msg.tipo === 'nuevo') {
+    const t = msg.trabajo, antes = trabajos.find((x) => x.id === t.id);
+    if (antes && antes.estado !== 'Pendiente' && t.pausado_en) C.toast(T('{t} lo ha dejado a medias para otro: {u}', { t: antes.tecnico, u: t.ubicacion }), 6000);
+    resaltar.add(t.id);
+  }
   if (['nuevo', 'actualizado', 'eliminado'].includes(msg.tipo)) {
     clearTimeout(tRecarga);
     tRecarga = setTimeout(cargar, 200);
@@ -177,13 +181,13 @@ async function cargar() {
 function celdaDuracion(t) {
   const { trabajo, pausa } = C.tiempos(t);
   if (trabajo == null) return '';
-  const icono = { 'En progreso': '⏱️ ', 'En pausa': '⏸️ ' }[t.estado] || '';
+  const icono = t.pausado_en ? '⏸️ ' : t.estado === 'En progreso' ? '⏱️ ' : '';
   return `${icono}${C.textoMin(trabajo)}${pausa >= 60000 ? `<br><small class="en-pausa">${T('+ {m} en pausa', { m: C.textoMin(pausa) })}</small>` : ''}`;
 }
 function pintarTiempos() {
   let total = 0, pausas = 0;
   for (const t of listaVisible()) {
-    const { trabajo, pausa } = C.tiempos(t);
+    const { trabajo, pausa } = C.tiempos(t, $('#f-tecnico').value);
     total += trabajo || 0;
     pausas += pausa;
   }
@@ -195,7 +199,18 @@ function pintarTiempos() {
     if (t) td.innerHTML = celdaDuracion(t);
   });
 }
-setInterval(() => { if (trabajos.some((t) => t.estado === 'En progreso' || t.estado === 'En pausa')) pintarTiempos(); }, 30000);
+setInterval(() => { if (trabajos.some((t) => t.hora_inicio && !t.hora_fin)) pintarTiempos(); }, 30000);
+// Observaciones en la lista: lo que dejó cada técnico que lo soltó a medias y las finales, con sus fotos
+function notas(t) {
+  const linea = (quien, txt, ids) => `<br><small style="color:var(--gris)">${quien} ${C.esc(txt)}</small>${ids ? ` <button class="ver-fotos" data-fotos="${ids}" title="${T('Ver las fotos')}">${C.chipFotos({ fotos: ids })}</button>` : ''}`;
+  return C.relevosDe(t).map((r) => linea(`🔁 ${C.esc(r.tecnico)}:`, r.nota, r.fotos)).join('')
+    + (t.observaciones || t.fotos_obs ? linea(T('Obs.:'), C.textoObs(t.observaciones), t.fotos_obs) : '');
+}
+function celdaTecnico(t) {
+  const ahora = [t.tecnico, t.tecnico2].filter(Boolean);
+  const antes = C.tecnicosDe(t).filter((n) => !ahora.includes(n));
+  return C.esc(ahora.join(' / ')) + (antes.length ? `${ahora.length ? '<br>' : ''}<small style="color:var(--gris)">${T('antes: {t}', { t: C.esc(antes.join(', ')) })}</small>` : '');
+}
 const listaVisible = () => (filtroEstado ? trabajos.filter((t) => t.estado === filtroEstado) : trabajos);
 
 function pintar() {
@@ -213,10 +228,10 @@ function pintar() {
       <td data-l="${T('Fecha')}">${C.fecha(t.fecha)}<br><small style="color:var(--gris)">${C.hora(t.creado_en)}</small></td>
       <td data-l="${T('Turno')}">${C.esc(t.turno ? T(t.turno) : '')}</td>
       <td class="c-ubic"><b>${C.esc(t.ubicacion)}</b></td>
-      <td class="desc" data-l="${T('Descripción')}">${C.esc(t.descripcion)}${t.fotos ? ` <button class="ver-fotos" data-fotos="${t.fotos}" title="${T('Ver las fotos')}">${C.chipFotos(t)}</button>` : ''}${t.observaciones ? `<br><small style="color:var(--gris)">${T('Obs.:')} ${C.esc(t.observaciones)}</small>` : ''}</td>
+      <td class="desc" data-l="${T('Descripción')}">${C.esc(t.descripcion)}${t.fotos ? ` <button class="ver-fotos" data-fotos="${t.fotos}" title="${T('Ver las fotos')}">${C.chipFotos(t)}</button>` : ''}${notas(t)}</td>
       <td data-l="${T('Tipología')}">${C.esc(t.tipologia ? T(t.tipologia) : '')}</td>
-      <td data-l="${T('Técnico')}">${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' / '))}</td>
-      <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></td>
+      <td data-l="${T('Técnico')}">${celdaTecnico(t)}</td>
+      <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span> ${C.chipAMedias(t)}</td>
       <td data-l="${T('Inicio')}">${C.hora(t.hora_inicio)}</td>
       <td data-l="${T('Fin')}">${C.hora(t.hora_fin)}</td>
       <td data-l="${T('Duración')}" data-dur="${t.id}">${celdaDuracion(t)}</td>
@@ -246,68 +261,10 @@ function abrirModal(html) {
 function cerrarModal() { $('#modal').classList.add('oculto'); }
 
 // Fotos de un trabajo dentro de la ventana de crear o editar: se eligen, se arrastran o se pegan (Ctrl+V).
-// Se suben al momento; al guardar solo se manda la lista.
 let selFotos = null;  // el de la ventana abierta
 function selectorFotos(inicial) {
-  const cont = $('#m-fotos');
-  const max = config.maxFotos || 6;
-  const lista = inicial.map((id) => ({ id }));
-  const elegir = document.createElement('input');
-  elegir.type = 'file';
-  elegir.accept = 'image/*';
-  elegir.multiple = true;
-  elegir.id = 'm-foto-archivo';
-  elegir.hidden = true;
-  elegir.addEventListener('change', () => anadir([...elegir.files]));
-  cont.after(elegir);
-  const listas = () => lista.filter((f) => f.id).map((f) => f.id);
-
-  function pintar() {
-    cont.innerHTML = lista.map((f, i) => `<div class="foto">${f.id
-      ? `<button type="button" data-ver="${f.id}" aria-label="${T('Ver la foto')}"><img src="${C.esc(C.urlFoto(f.id))}" alt=""></button>` : `<span>${T('Subiendo…')}</span>`}
-      <button type="button" class="foto-x" data-quitar="${i}" aria-label="${T('Quitar la foto')}">✕</button></div>`).join('')
-      + (lista.length < max ? `<button type="button" class="foto-mas" id="m-foto-mas">📷<b>${T('Añadir fotos')}</b><small>${T('o arrástralas aquí')}</small></button>` : '');
-  }
-  cont.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.id === 'm-foto-mas') { elegir.value = ''; elegir.click(); }  // vaciarlo deja elegir otra vez la misma
-    else if (b.dataset.ver) C.verFotos(listas(), listas().indexOf(b.dataset.ver));
-    else { lista.splice(Number(b.dataset.quitar), 1); pintar(); }
-  });
-
-  async function subir(f, archivo) {
-    try {
-      let foto;
-      try { foto = await C.reducirFoto(archivo); } catch { throw new Error(T('No se puede abrir «{n}». Usa una foto JPG o PNG.', { n: archivo.name || T('la foto') })); }
-      f.id = (await C.api('POST', '/api/fotos', foto)).id;
-    } catch (e) {
-      if (lista.includes(f)) lista.splice(lista.indexOf(f), 1);  // puede que ya la haya quitado
-      errorModal(e.message);
-    }
-    pintar();
-  }
-  function anadir(archivos) {
-    const fotos = archivos.filter((a) => /^image\//.test(a.type) || /\.(jpe?g|png|webp|heic)$/i.test(a.name));
-    if (!fotos.length) return;
-    errorModal('');
-    if (lista.length + fotos.length > max) errorModal(T('Como mucho {n} fotos por trabajo', { n: max }));
-    for (const a of fotos.slice(0, max - lista.length)) {
-      const f = { id: null };
-      lista.push(f);
-      f.fin = subir(f, a);
-    }
-    pintar();
-  }
-  pintar();
-  selFotos = {
-    anadir,
-    /** Espera a que terminen de subir y devuelve la lista de ids */
-    async ids() { await Promise.all(lista.map((f) => f.fin)); return listas(); },
-    subiendo: () => lista.some((f) => !f.id),
-    total: () => lista.length,
-    actuales: listas,
-  };
+  selFotos = C.selectorFotos(inicial, { max: config.maxFotos, alError: errorModal });
+  $('#m-fotos').append(selFotos.el);
 }
 const conFotos = () => selFotos && $('#m-fotos') && !$('#modal').classList.contains('oculto');
 document.addEventListener('paste', (e) => {
@@ -417,7 +374,7 @@ function ventanaNuevo(antes) {
       <div class="campo"><label for="m-tipo">${T('Tipología')}</label><select id="m-tipo">${opciones(config.tipologias, '', T('— Sin indicar —'), true)}</select></div>
     </div>
     <div class="campo"><label for="m-desc">${T('Descripción')}</label><textarea id="m-desc" placeholder="${T('¿Qué hay que hacer?')}"></textarea></div>
-    <div class="campo"><label>${T('Fotos')}</label><div class="fotos" id="m-fotos"></div></div>
+    <div class="campo"><label>${T('Fotos')}</label><div id="m-fotos"></div></div>
     ${admin ? `<div class="pd-guardar">
       <button class="pd-sec" id="pd-g">☆ ${T('Guardar como predeterminado')}</button>
       <div class="pd-panel oculto" id="pd-gp">
@@ -767,7 +724,7 @@ function abrirEditar(id) {
     <div id="m-error" class="error oculto"></div>
     <div class="campo"><label for="m-ubic">${T('Ubicación')}</label><input id="m-ubic" value="${C.esc(t.ubicacion)}" maxlength="200"></div>
     <div class="campo"><label for="m-desc">${T('Descripción')}</label><textarea id="m-desc">${C.esc(t.descripcion)}</textarea></div>
-    <div class="campo"><label>${T('Fotos')}</label><div class="fotos" id="m-fotos"></div></div>
+    <div class="campo"><label>${T('Fotos')}</label><div id="m-fotos"></div></div>
     <div class="dos">
       <div class="campo"><label for="m-tipo">${T('Tipología')}</label><select id="m-tipo">${opciones(config.tipologias, t.tipologia, T('— Sin indicar —'), true)}</select></div>
       <div class="campo"><label for="m-turno">${T('Turno')}</label><select id="m-turno">${opciones(config.turnos, t.turno, '—', true)}</select></div>
@@ -775,7 +732,8 @@ function abrirEditar(id) {
       <div class="campo"><label for="m-tec">${T('Técnico')}</label><select id="m-tec">${opciones(conActual(config.tecnicos, t.tecnico), t.tecnico, T('— Sin asignar —'))}</select></div>
       <div class="campo"><label for="m-tec2">${T('Compañero (si lo hicieron dos)')}</label><select id="m-tec2">${opciones(conActual(config.tecnicos, t.tecnico2), t.tecnico2, T('— Ninguno —'))}</select></div>
     </div>
-    <div class="campo"><label for="m-obs">${T('Observaciones')}</label><textarea id="m-obs" style="min-height:60px">${C.esc(t.observaciones || '')}</textarea></div>
+    ${C.htmlRelevos(t)}
+    <div class="campo"><label for="m-obs">${T('Observaciones')}</label><textarea id="m-obs" style="min-height:60px">${C.esc(t.observaciones || '')}</textarea>${t.fotos_obs ? C.miniaturas(t.fotos_obs) : ''}</div>
     <div class="botones">
       <button class="btn btn-rojo" id="m-borrar" style="margin-right:auto">${T('Borrar')}</button>
       <button class="btn" id="m-cancelar">${T('Cancelar')}</button>

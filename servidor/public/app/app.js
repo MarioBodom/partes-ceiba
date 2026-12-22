@@ -250,7 +250,7 @@ function pintarContadores() {
 // Tiempo trabajado sin contar las pausas. En los trabajos abiertos va contando solo (cada 30 s).
 function textoCrono(t) {
   const { trabajo } = C.tiempos(t);
-  return trabajo == null ? '' : `${t.estado === 'En pausa' ? '⏸️' : '⏱️'} ${C.textoMin(trabajo)}`;
+  return trabajo == null ? '' : `${t.pausado_en ? '⏸️' : '⏱️'} ${C.textoMin(trabajo)}`;
 }
 const crono = (t) => (t.hora_inicio ? `<span data-crono="${t.id}">${textoCrono(t)}</span>` : '');
 let detalleT = null;
@@ -265,9 +265,10 @@ setInterval(() => {
 function tarjeta(t) {
   const est = t.estado.replace(/\s+/g, '-');
   const quien = t.tecnico ? `<span>👷 ${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' + '))}</span>` : '';
-  return `<div class="tarjeta b-${est}" data-id="${t.id}">
+  return `<div class="tarjeta b-${est}${C.aMedias(t) ? ' a-medias' : ''}" data-id="${t.id}">
     <div class="fila"><span class="ubic">${C.esc(t.ubicacion)}</span><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></div>
     <div class="desc">${C.esc(t.descripcion)}</div>
+    ${C.aMedias(t) ? `<div class="medias">${C.chipAMedias(t)} ${T('Lo empezó {t}', { t: C.esc(C.tecnicosDe(t).join(', ')) })}</div>` : ''}
     <div class="meta"><span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(T(t.tipologia))}</span>` : ''}${C.chipFotos(t)}${quien}${crono(t)}</div>
   </div>`;
 }
@@ -289,6 +290,95 @@ function pintarLista() {
   cont.querySelectorAll('.tarjeta').forEach((el) => el.addEventListener('click', () => { location.hash = '#/trabajo/' + el.dataset.id; }));
 }
 
+// ------------------------------------------------------------ Observaciones (texto y fotos)
+// El texto a medio escribir se guarda en el móvil: no se pierde al pausar, al llegar otro trabajo o al abrir la cámara.
+const claveObs = (id) => 'partes_obs_' + id;
+const borradorObs = (t) => { const b = localStorage.getItem(claveObs(t.id)); return b == null ? (t.observaciones || '') : b; };
+let obsFotos = null;    // { id, sel, guardado } fotos del trabajo abierto
+let pintado = '';       // lo que hay en pantalla, para no repintar mientras se escribe
+const errorDetalle = (txt) => {
+  const err = $('#det-error');
+  if (!err) return;
+  err.textContent = txt;
+  err.classList.toggle('oculto', !txt);
+  if (txt) err.scrollIntoView({ block: 'center' });
+};
+function fotosObs(t) {
+  if (obsFotos && obsFotos.id === t.id) return obsFotos;
+  const yo = { id: t.id, guardado: Promise.resolve() };
+  yo.sel = C.selectorFotos(t.fotos_obs ? t.fotos_obs.split(',') : [], {
+    max: config.maxFotos, camara: true, alError: errorDetalle,
+    // Cada cambio se guarda ya en el trabajo, de uno en uno
+    alCambiar() {
+      yo.guardado = yo.guardado.then(() => C.api('POST', `/api/trabajos/${t.id}/fotos`, { fotos: yo.sel.actuales() })).then(() => true, (e) => { errorDetalle(e.message); return false; });
+    },
+  });
+  obsFotos = yo;
+  return yo;
+}
+/** Espera a que las fotos estén subidas y guardadas. false = alguna ha fallado (el aviso ya se ve). */
+async function fotosListas(boton) {
+  if (!obsFotos) return true;
+  const { sel } = obsFotos, antes = sel.total(), txt = boton.innerHTML;
+  if (sel.subiendo()) boton.textContent = T('Subiendo las fotos…');
+  const ids = await sel.ids();
+  const guardadas = await obsFotos.guardado;
+  boton.innerHTML = txt;
+  return ids.length === antes && guardadas !== false;
+}
+// La app Android anterior a la 1.4 no sabe elegir archivos
+const puedeFotos = () => !window.AndroidApp || !!nativo.fotos;
+
+// Ventana sobre la pantalla. alPulsar(valor del botón, ventana) puede devolver false para no cerrarla.
+let cerrarVentana = null;
+function ventana(titulo, html, botones, alPulsar) {
+  if (cerrarVentana) cerrarVentana();
+  const el = document.createElement('div');
+  el.className = 'ventana';
+  el.innerHTML = `<div class="ventana-caja" role="dialog" aria-modal="true" aria-label="${titulo}"><h2>${titulo}</h2>${html}<div class="acciones">${botones
+    .map(([v, txt, cls]) => `<button class="btn ${cls}" data-v="${v}">${txt}</button>`).join('')}</div></div>`;
+  cerrarVentana = () => { el.remove(); cerrarVentana = null; };
+  el.addEventListener('click', (e) => {
+    if (e.target === el) return cerrarVentana();
+    const b = e.target.closest('[data-v]');
+    if (b && alPulsar(b.dataset.v, el) !== false && el.isConnected) cerrarVentana();
+  });
+  document.body.appendChild(el);
+  return el;
+}
+
+/** Observaciones obligatorias: sin nada escrito, se pregunta si se rellenan o está todo OK */
+function completar(t, boton) {
+  const obs = $('#obs').value.trim();
+  if (obs) return cambiarEstado(t, 'Completado', boton, obs);
+  ventana(T('No has escrito observaciones'), `<p>${T('¿Hay algún desperfecto o algo que contar de este trabajo?')}</p>`, [
+    ['ok', `👍 ${T('Está todo OK')}`, 'btn-verde btn-grande'],
+    ['escribir', `✏️ ${T('Escribir observaciones')}`, 'btn-grande'],
+  ], (v) => {
+    if (v === 'ok') { cambiarEstado(t, 'Completado', boton, C.TODO_OK); return; }
+    cerrarVentana();
+    $('#obs').focus();  // dentro del toque, para que salga el teclado
+    $('#obs').scrollIntoView({ block: 'center' });
+  });
+}
+/** No se puede terminar: vuelve el primero de la lista para que lo siga otro, con una nota de lo que falta */
+function soltar(t, boton) {
+  const el = ventana(T('Dejarlo para otro técnico'), `<p>${T('El trabajo vuelve el primero de la lista, con tu nota y tus fotos, para que otro lo termine.')}</p>
+    <div class="campo"><label for="nota">${T('¿Qué has hecho y qué falta?')}</label><textarea id="nota" maxlength="2000">${C.esc($('#obs').value)}</textarea></div>
+    <div class="error oculto">${T('Escribe qué has hecho y qué falta, para quien lo siga')}</div>`, [
+    ['si', `🔁 ${T('Dejarlo en la lista')}`, 'btn-pausa btn-grande'],
+    ['no', T('Cancelar'), ''],
+  ], (v, caja) => {
+    if (v !== 'si') return;
+    const nota = caja.querySelector('#nota').value.trim();
+    if (!nota) { caja.querySelector('.error').classList.remove('oculto'); caja.querySelector('#nota').focus(); return false; }
+    localStorage.setItem(claveObs(t.id), nota);  // por si falla el envío
+    $('#obs').value = nota;
+    cambiarEstado(t, 'Pendiente', boton, nota);
+  });
+  el.querySelector('#nota').focus();
+}
+
 // ------------------------------------------------------------ Detalle
 async function pintarDetalle() {
   const cont = $('#v-detalle');
@@ -299,26 +389,37 @@ async function pintarDetalle() {
       return;
     }
   }
+  if (detalleId !== t.id) return;  // ya se ha abierto otro
   detalleT = t;
   const yo = C.sesion().nombre;
   const esMio = t.tecnico === yo;
+  const empezado = esMio && (t.estado === 'En progreso' || t.estado === 'En pausa');
+  const firma = JSON.stringify([t, yo, Idioma.actual]);
+  if (empezado && firma === pintado && $('#obs')) return;
+  pintado = firma;
+  if (!empezado) obsFotos = null;
   $('#titulo').textContent = T('Trabajo #{id}', { id: t.id });
   const tecnico = t.tecnico ? [t.tecnico, t.tecnico2].filter(Boolean).join(' + ') : T('Sin asignar');
   let acciones = '';
+  const bloqueObs = empezado ? `<div class="campo"><label for="obs">${T('Observaciones')}</label>
+      <textarea id="obs" maxlength="2000" placeholder="${T('Desperfectos, material usado, incidencias…')}">${C.esc(borradorObs(t))}</textarea>
+      ${puedeFotos() ? '<div id="obs-fotos"></div>' : `<p class="nota-pausa">${T('Para añadir fotos hace falta la versión nueva de la app.')}</p>`}</div>` : '';
+  const botonSoltar = `<button class="btn btn-naranja" data-soltar>🔁 ${T('No puedo terminarlo: dejarlo para otro')}</button>`;
   if (t.estado === 'Pendiente') {
-    acciones = `<button class="btn btn-primario btn-grande" data-estado="Aprobado">✋ ${T('Aceptar este trabajo')}</button>`;
+    acciones = `<button class="btn btn-primario btn-grande" data-estado="Aprobado">✋ ${C.aMedias(t) ? T('Aceptar y continuarlo') : T('Aceptar este trabajo')}</button>`;
   } else if (esMio && t.estado === 'Aprobado') {
-    acciones = `<button class="btn btn-azul btn-grande" data-estado="En progreso">▶ ${T('Empezar (En progreso)')}</button>
+    acciones = `<button class="btn btn-azul btn-grande" data-estado="En progreso">▶ ${t.hora_inicio ? T('Continuar el trabajo') : T('Empezar (En progreso)')}</button>
       <button class="btn btn-rojo" data-estado="Pendiente">${T('Devolver (no puedo hacerlo)')}</button>`;
   } else if (esMio && t.estado === 'En progreso') {
-    acciones = `<div class="campo"><label for="obs">${T('Observaciones (opcional)')}</label>
-      <textarea id="obs" placeholder="${T('Material usado, incidencias…')}">${C.esc(t.observaciones || '')}</textarea></div>
-      <button class="btn btn-verde btn-grande" data-estado="Completado">✔ ${T('Marcar como completado')}</button>
+    acciones = `${bloqueObs}
+      <button class="btn btn-verde btn-grande" data-completar>✔ ${T('Marcar como completado')}</button>
       <button class="btn btn-naranja" data-estado="En pausa">⏸️ ${T('Pausar (sale algo urgente)')}</button>
+      ${botonSoltar}
       <p class="nota-pausa">${T('Mientras está en pausa no cuenta el tiempo.')}</p>`;
   } else if (esMio && t.estado === 'En pausa') {
     acciones = `<button class="btn btn-azul btn-grande" data-estado="En progreso">▶ ${T('Reanudar el trabajo')}</button>
-      <p class="nota-pausa">${T('En pausa desde las {h}. El tiempo no cuenta hasta que lo reanudes.', { h: C.hora(t.pausado_en) })}</p>`;
+      <p class="nota-pausa">${T('En pausa desde las {h}. El tiempo no cuenta hasta que lo reanudes.', { h: C.hora(t.pausado_en) })}</p>
+      ${bloqueObs}${botonSoltar}`;
   } else if (!esMio && t.estado !== 'Completado') {
     acciones = `<div class="vacio" style="padding:8px">${T('Este trabajo lo tiene {t}.', { t: C.esc(t.tecnico) })}</div>`;
   }
@@ -327,11 +428,10 @@ async function pintarDetalle() {
     ['Ubicación', `<div class="val grande">${C.esc(t.ubicacion)}</div>`],
     ['Fecha', `<div class="val">${T('{f} · creado a las {h}', { f: C.fecha(t.fecha), h: C.hora(t.creado_en) })}${turno}</div>`],
     ['Técnico', `<div class="val">${C.esc(tecnico)}</div>`],
-    ['Estado', `<div class="val"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></div>`],
+    ['Estado', `<div class="val"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span> ${C.chipAMedias(t)}</div>`],
     ['Descripción', `<div class="val">${C.esc(t.descripcion)}</div>`],
   ];
-  const fotos = C.fotosDe(t);
-  if (fotos.length) datos.push(['Fotos', `<div class="fotos">${fotos.map((f, i) => `<div class="foto"><button data-foto="${i}" aria-label="${T('Ver la foto')}"><img src="${C.esc(C.urlFoto(f))}" alt=""></button></div>`).join('')}</div>`]);
+  if (t.fotos) datos.push(['Fotos', C.miniaturas(t.fotos)]);
   if (t.tipologia) datos.push(['Tipología', `<div class="val">${C.esc(T(t.tipologia))}</div>`]);
   if (t.hora_inicio) datos.push(['Hora inicio', `<div class="val">${C.fechaHora(t.hora_inicio)}</div>`]);
   if (t.hora_fin) datos.push(['Hora final', `<div class="val">${C.fechaHora(t.hora_fin)}</div>`]);
@@ -340,27 +440,39 @@ async function pintarDetalle() {
     const pausas = t.pausas ? ` · ${t.pausas === 1 ? T('1 pausa') : T('{n} pausas', { n: t.pausas })} (${C.textoMin(pausa)})` : '';
     datos.push(['Tiempo trabajado', `<div class="val"><b data-crono="${t.id}">${textoCrono(t)}</b>${pausas}</div>`]);
   }
-  if (t.observaciones && !(esMio && t.estado === 'En progreso')) datos.push(['Observaciones', `<div class="val">${C.esc(t.observaciones)}</div>`]);
+  if ((t.observaciones || t.fotos_obs) && !empezado) {
+    datos.push(['Observaciones', `<div class="val">${C.esc(C.textoObs(t.observaciones))}</div>${t.fotos_obs ? C.miniaturas(t.fotos_obs) : ''}`]);
+  }
 
-  cont.innerHTML = `<div class="bloque">${datos.map(([e, v]) => `<div class="dato"><div class="etq">${T(e)}</div>${v}</div>`).join('')}</div>
+  const escribiendo = document.activeElement && document.activeElement.id === 'obs' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  cont.innerHTML = `${C.htmlRelevos(t)}<div class="bloque">${datos.map(([e, v]) => `<div class="dato"><div class="etq">${T(e)}</div>${v}</div>`).join('')}</div>
     <div id="det-error" class="error oculto"></div>
     <div class="acciones">${acciones}</div>`;
-  cont.querySelectorAll('[data-foto]').forEach((b) => b.addEventListener('click', () => C.verFotos(fotos, Number(b.dataset.foto))));
+  const obs = $('#obs');
+  if (obs) {
+    obs.addEventListener('input', () => localStorage.setItem(claveObs(t.id), obs.value));
+    if (escribiendo) { obs.focus({ preventScroll: true }); obs.setSelectionRange(...escribiendo); }
+    if ($('#obs-fotos')) { const { sel } = fotosObs(t); sel.pintar(); $('#obs-fotos').append(sel.el); }
+  }
+  cont.querySelectorAll('[data-completar]').forEach((b) => b.addEventListener('click', () => completar(t, b)));
+  cont.querySelectorAll('[data-soltar]').forEach((b) => b.addEventListener('click', () => soltar(t, b)));
   cont.querySelectorAll('[data-estado]').forEach((b) => b.addEventListener('click', () => cambiarEstado(t, b.dataset.estado, b)));
 }
 
-async function cambiarEstado(t, estado, boton) {
-  if (estado === 'Pendiente' && !confirm(T('¿Devolver el trabajo? Volverá a avisarse a todos los técnicos.'))) return;
+async function cambiarEstado(t, estado, boton, observaciones) {
+  if (estado === 'Pendiente' && !observaciones && !confirm(T('¿Devolver el trabajo? Volverá a avisarse a todos los técnicos.'))) return;
   const cuerpo = { estado };
-  const obs = $('#obs');
-  if (estado === 'Completado' && obs) cuerpo.observaciones = obs.value;
+  if (observaciones) cuerpo.observaciones = observaciones;
   boton.disabled = true;
   try {
+    if (observaciones && !await fotosListas(boton)) { boton.disabled = false; return; }
     const r = await C.api('POST', `/api/trabajos/${t.id}/estado`, cuerpo);
     if (nativo) try { nativo.quitarAviso(t.id); } catch { /* */ }
     const textos = { Aprobado: 'Trabajo aceptado. Lo tienes en «Mis trabajos».', 'En progreso': 'Trabajo empezado. Hora de inicio guardada.',
       'En pausa': 'Trabajo en pausa. El tiempo no cuenta hasta que lo reanudes.', Completado: 'Trabajo completado. ¡Gracias!', Pendiente: 'Trabajo devuelto.' };
-    let txt = T(estado === 'En progreso' && t.estado === 'En pausa' ? 'Trabajo reanudado.' : textos[estado]);
+    if (observaciones) localStorage.removeItem(claveObs(t.id));
+    let txt = T(estado === 'En progreso' && t.hora_inicio ? 'Trabajo reanudado.'
+      : estado === 'Pendiente' && observaciones ? 'Trabajo dejado en la lista, el primero, para que otro lo termine.' : textos[estado]);
     // Si tenía otro trabajo en progreso, el servidor lo ha puesto en pausa
     const pausados = ((r && r.pausados) || []).map((id) => mios.find((x) => x.id === id)).filter(Boolean);
     if (pausados.length) txt += ' ' + T('«{u}» queda en pausa.', { u: pausados.map((x) => x.ubicacion).join('», «') });
@@ -370,9 +482,7 @@ async function cambiarEstado(t, estado, boton) {
     await cargar();
     marcarPestana();
   } catch (e) {
-    const err = $('#det-error');
-    err.textContent = e.message;
-    err.classList.remove('oculto');
+    errorDetalle(e.message);
     boton.disabled = false;
     cargar();
   }
@@ -393,6 +503,8 @@ $('#btn-volver').addEventListener('click', () => history.length > 1 ? history.ba
 
 function router() {
   C.cerrarVisor();
+  if (cerrarVentana) cerrarVentana();
+  pintado = '';
   const m = location.hash.match(/^#\/trabajo\/(\d+)/);
   detalleId = m ? Number(m[1]) : null;
   $('#v-lista').classList.toggle('oculto', !!detalleId);
@@ -429,7 +541,7 @@ pintarBotonesIdioma();
 avisarIdiomaNativo();
 
 // La app nativa usa esto para saber si puede manejar el botón "atrás"
-window.puedeVolver = () => C.visorAbierto() || !!detalleId;
-window.volver = () => { if (C.visorAbierto()) C.cerrarVisor(); else location.hash = ''; };
+window.puedeVolver = () => C.visorAbierto() || !!cerrarVentana || !!detalleId;
+window.volver = () => { if (C.visorAbierto()) C.cerrarVisor(); else if (cerrarVentana) cerrarVentana(); else location.hash = ''; };
 
 iniciar();

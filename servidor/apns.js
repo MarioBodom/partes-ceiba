@@ -106,7 +106,7 @@ function crear(cfg, base, log) {
     const payload = {
       aps: {
         alert: {
-          title: `${recordatorio ? 'Sigue pendiente' : 'Nuevo trabajo'}: ${trabajo.ubicacion}`,
+          title: `${recordatorio ? 'Sigue pendiente' : trabajo.pausado_en ? 'Para continuar' : 'Nuevo trabajo'}: ${trabajo.ubicacion}`,
           body: `${trabajo.descripcion}${tipo}`,
         },
         sound: 'default',
