@@ -16,7 +16,8 @@
   <div class="idiomas"><button data-idioma="es">Español</button><button data-idioma="pt">Português</button></div>
   <h1 data-t>App de partes (Android)</h1>
   <p data-t>Instálala una sola vez. Después recibirás los avisos de trabajos nuevos aunque tengas el móvil bloqueado.</p>
-  <a class="btn btn-primario btn-grande" style="display:block;text-align:center;text-decoration:none" href="/descargar/PartesCeiba.apk">⬇ <span data-t>Descargar app</span></a>
+  <a id="volver" class="btn oculto" style="display:inline-block;margin-bottom:12px;text-decoration:none" href="/app/">← <span data-t>Volver a la app</span></a>
+  <a id="bajar" class="btn btn-primario btn-grande" style="display:block;text-align:center;text-decoration:none" href="/descargar/PartesCeiba.apk">⬇ <span data-t>Descargar app</span></a>
   <ol style="margin-top:20px;padding-left:20px">
     <li data-t>Pulsa <b>Descargar app</b> y abre el archivo descargado.</li>
     <li data-t>Si el móvil pregunta, permite <b>«Instalar apps desconocidas»</b> para el navegador y vuelve atrás.</li>
@@ -28,6 +29,13 @@
 <script src="/idioma.js"></script>
 <script>
 document.getElementById('dir').textContent = location.host;
+// Dentro de la app no se puede descargar: el botón abre esta misma página en el navegador del móvil
+if (window.AndroidApp) {
+  document.getElementById('volver').classList.remove('oculto');
+  fetch('/api/app').then((r) => r.json()).then((v) => {
+    if (v.puertoNavegador) document.getElementById('bajar').href = `http://${location.hostname}:${v.puertoNavegador}/`;
+  }).catch(() => {});
+}
 const marcar = () => document.querySelectorAll('[data-idioma]').forEach((b) => b.classList.toggle('activa', b.dataset.idioma === Idioma.actual));
 document.querySelectorAll('[data-idioma]').forEach((b) => b.addEventListener('click', () => Idioma.cambiar(b.dataset.idioma)));
 Idioma.alCambiar(marcar);

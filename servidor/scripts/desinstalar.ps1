@@ -6,6 +6,6 @@ if (Get-ScheduledTask -TaskName $tarea -ErrorAction SilentlyContinue) {
 } else {
   Write-Host 'El arranque automatico no estaba instalado.'
 }
-Get-NetFirewallRule -DisplayName 'Partes Ceiba' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+Get-NetFirewallRule -DisplayName 'Partes Ceiba','Partes Ceiba descarga' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 Write-Host 'Regla del Firewall eliminada.'
 Write-Host 'Los datos (carpeta datos) NO se han borrado.'

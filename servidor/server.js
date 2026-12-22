@@ -503,7 +503,7 @@ async function api(req, res, url) {
   // Versión de la app Android que hay en /descargar: la app la mira para actualizarse sola
   if (ruta === '/api/app' && m === 'GET') {
     const v = Apk.version(path.join(PUBLIC, 'descargar', 'PartesCeiba.apk'));
-    return responder(res, 200, { versionCode: v ? v.versionCode : 0, versionName: v ? v.versionName : '', apk: '/descargar/PartesCeiba.apk' });
+    return responder(res, 200, { versionCode: v ? v.versionCode : 0, versionName: v ? v.versionName : '', apk: '/descargar/PartesCeiba.apk', puertoNavegador });
   }
 
   if (ruta === '/api/config' && m === 'GET') {
@@ -861,6 +861,18 @@ const servidor = http.createServer(async (req, res) => {
     return responder(res, 500, { error: mensajeError(req, new ErrorApi(500, 'Error interno del servidor')) });
   }
 });
+
+// La app 1.2 no sabe descargar archivos y solo abre en el navegador del móvil las direcciones que no son
+// la del servidor (IP:puerto). Este segundo puerto existe solo para eso: lleva a la página de descarga.
+let puertoNavegador = 0;  // 0 = no disponible (puerto ocupado); la app enseña entonces la dirección escrita
+const aDescarga = http.createServer((req, res) => {
+  const host = String(req.headers.host || '').split(':')[0];
+  const ip = /^[\w.-]+$/.test(host) ? host : req.socket.localAddress;
+  res.writeHead(302, { Location: `http://${ip}:${config.puerto}/descargar/`, 'Cache-Control': 'no-store' });
+  res.end();
+});
+aDescarga.on('error', (e) => log(`No se puede usar el puerto ${config.puerto + 2} para la descarga de la app: ${e.message}`));
+aDescarga.listen(config.puerto + 2, '0.0.0.0', () => { puertoNavegador = config.puerto + 2; });
 
 const wss = new WebSocketServer({ noServer: true });
 servidor.on('upgrade', (req, socket, head) => {
