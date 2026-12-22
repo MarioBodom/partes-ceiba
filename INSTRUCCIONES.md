@@ -1,6 +1,6 @@
 # Partes de Mantenimiento · Guía de instalación y uso
 
-Versión 1.3 (fase 1: solo Mantenimiento, solo Android). En español y portugués.
+Versión 1.4 (fase 1: solo Mantenimiento, solo Android). En español y portugués.
 
 Todo funciona **dentro de la red del hotel**, sin Internet, sin dominio y sin ningún servicio de pago.
 
@@ -157,7 +157,7 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 - **Mover el servidor a otro PC:** copia toda la carpeta `C:\PartesCeiba` (con `datos`), ejecuta allí el instalador y cambia la dirección del servidor en cada móvil (en la pantalla de entrada de la app → «cambiar»).
 - **Actualizar el servidor:** copia la carpeta `servidor` nueva encima de `C:\PartesCeiba` (sin borrar `datos` ni `node`) y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador. Los trabajos y las sesiones se conservan y los móviles se reconectan solos en unos segundos.
 - **Probar una versión antes de ponerla:** copia la carpeta `servidor` nueva a otro sitio, por ejemplo `C:\PartesCeiba-pruebas`, y ejecuta allí **`5-SERVIDOR-DE-PRUEBAS.bat`** como administrador. Usa el puerto **8086** y una copia de los datos. En el móvil, en la pantalla de entrada → «cambiar», pon `192.168.0.50:8086`; al terminar, vuelve a poner `192.168.0.50:8085`.
-- **Actualizar la app de los móviles:** desde la versión 1.3 la app se actualiza sola. Coge la versión nueva del propio servidor (`public\descargar\PartesCeiba.apk`) y la instala cuando el técnico sale de la app; en Android 11 o anterior hay que confirmar con un toque. Quien tenga una versión anterior a la 1.3 verá en la app un cuadro amarillo con el botón para descargarla: abre el archivo, pulsa **Actualizar** y ya está (sin desinstalar).
+- **Actualizar la app de los móviles:** desde la versión 1.3 la app se actualiza sola. Coge la versión nueva del propio servidor (`public\descargar\PartesCeiba.apk`) y la instala cuando el técnico sale de la app; en Android 11 o anterior hay que confirmar con un toque. Para poner fotos en las observaciones desde la app hace falta la 1.4. Quien tenga una versión anterior a la 1.3 verá en la app un cuadro amarillo con el botón para descargarla: abre el archivo, pulsa **Actualizar** y ya está (sin desinstalar).
 - **Firma de la app:** cada versión nueva debe firmarse con la misma firma que está en `android\firma\` (contraseña `partesceiba`). **No pierdas esa carpeta**; sin ella habría que desinstalar y reinstalar la app en todos los móviles.
 
 ---
