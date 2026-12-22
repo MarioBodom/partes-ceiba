@@ -1,26 +1,68 @@
-/* Comparar nombres de trabajos predeterminados para evitar repetidos.
+/* Comparar nombres de trabajos predeterminados para evitar repetidos, en español y en portugués.
    Lo usan la web del responsable (navegador) y el servidor (Node), para que los dos decidan igual.
-   Compara sin tildes ni mayúsculas, sin palabras vacías («de», «la»…), en singular y con sinónimos
-   (por ejemplo «AC» = «aire acondicionado»), así «Revisar AC» y «Comprobar el aire acondicionado» son el mismo. */
+   Compara sin tildes ni mayúsculas, sin palabras vacías («de», «la», «o», «da»…), sin plurales ni
+   masculino/femenino y con sinónimos de los dos idiomas (por ejemplo «AC» = «aire acondicionado» =
+   «ar condicionado»), así «Revisar AC», «Comprobar el aire acondicionado» y «Verificar o ar condicionado»
+   son el mismo. */
 (function (raiz) {
   'use strict';
 
+  // Cada línea: palabras que significan lo mismo (español = portugués). Se pueden cambiar en «Gestionar lista».
   const SINONIMOS_DEFECTO = [
-    'aire acondicionado = ac = a/a = aa = aire = clima = climatizacion = split',
-    'revisar = comprobar = mirar = chequear = verificar = revision',
-    'bombilla = luz = lampara = foco = fluorescente',
-    'inodoro = wc = vater = retrete',
-    'desague = atasco = atascado = desatascar = sumidero',
-    'limpiar = limpieza',
+    'aire acondicionado = ac = a/a = aa = aire = clima = climatizacion = split = acondicionado = ar condicionado = ar = condicionado = climatizacao',
+    'revisar = comprobar = mirar = chequear = verificar = revision = checar = conferir = inspeccionar = inspecionar = rever = revisao',
+    'cambiar = sustituir = reemplazar = cambio = trocar = substituir = mudar = troca = substituicao',
+    'reparar = arreglar = reparacion = consertar = arranjar = reparacao = conserto',
+    'bombilla = luz = lampara = foco = fluorescente = lampada',
+    'inodoro = wc = vater = retrete = sanita = vaso sanitario = sanitario',
+    'desague = atasco = atascado = desatascar = sumidero = ralo = entupido = entupimento = desentupir',
+    'fuga = gotera = goteo = perdida = goteira = vazamento = pingar',
+    'grifo = griferia = torneira',
+    'plato de ducha = base de duche = base do duche = base de chuveiro = base do chuveiro',
+    'ducha = chuveiro = duche',
+    'sellar = selar',
+    'lavabo = lavatorio = pia',
+    'cisterna = autoclismo',
+    'limpiar = limpieza = limpar = limpeza',
     'pintar = pintura',
-    'grifo = griferia',
+    'puerta = porta',
+    'ventana = janela',
+    'enchufe = tomada',
+    'cerradura = fechadura',
+    'llave = chave',
+    'habitacion = quarto',
+    'techo = teto = tecto',
+    'suelo = chao = pavimento',
+    'nevera = frigorifico = geladeira',
+    'television = televisor = tele = tv = televisao',
+    'mando = mando a distancia = comando',
+    'cocina = cozinha',
+    'colchon = colchao',
+    'ascensor = elevador',
+    'espejo = espelho',
+    'silla = cadeira',
+    'electricidad = eletricidade = electricidade = electrico = eletrico',
+    'fontaneria = canalizacao = fontanero = canalizador',
+    'carpinteria = carpintaria = carpintero = carpinteiro',
+    'albanileria = alvenaria = albanil = pedreiro',
   ].join('\n');
 
-  const VACIAS = new Set('de del la las el los lo y e en a al por para con un una unos unas que se si su sus o'.split(' '));
+  // Palabras vacías en español y en portugués
+  const VACIAS = new Set(('de del la las el los lo y e en a al por para con un una unos unas que se si su sus o ' +
+    'os as do da dos das no na nos nas um uma uns umas em ou ao aos pelo pela pelos pelas num numa').split(' '));
   const plano = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const limpio = (s) => plano(s).replace(/[^a-z0-9/ ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  // Singular sencillo: «luces» -> «luz», «grifos» -> «grifo»
-  const sing = (w) => (w.length > 4 && w.endsWith('ces') ? w.slice(0, -3) + 'z' : (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w));
+  // Raíz sencilla de una palabra: sin plural y sin la vocal final, para que coincidan
+  // «luces»/«luzes»/«luz», «motores»/«motor», «fundido»/«fundida» y «pared»/«parede»
+  function sing(w) {
+    if (w.length <= 3 || /\d/.test(w)) return w;
+    if (w.length > 4 && w.endsWith('oes')) w = w.slice(0, -3) + 'ao';       // botoes -> botao
+    else if (w.length > 4 && w.endsWith('ces')) w = w.slice(0, -3) + 'z';   // luces -> luz
+    else if (w.length > 4 && w.endsWith('zes')) w = w.slice(0, -2);         // luzes -> luz
+    else if (w.endsWith('s')) w = w.slice(0, -1);                           // grifos -> grifo, motores -> motore
+    if (w.length > 3 && /[aeo]$/.test(w)) w = w.slice(0, -1);               // grifo -> grif, motore -> motor
+    return w;
+  }
 
   // texto: una línea por grupo de sinónimos, con las palabras separadas por «=»
   function crear(texto) {
@@ -83,7 +125,7 @@
       if (!qp) return true;
       if (plano(p.nombre + ' ' + p.descripcion + ' ' + (p.tipologia || '')).includes(qp)) return true;
       const fq = [...fichas(consulta)];
-      const fp = [...fichas(p.nombre + ' ' + p.descripcion)];
+      const fp = [...fichas(p.nombre + ' ' + p.descripcion + ' ' + (p.tipologia || ''))];
       return fq.length > 0 && fq.every((x) => fp.some((y) => y === x || (!/^syn/.test(x) && y.startsWith(x))));
     }
     // Parejas que parecen el mismo trabajo (la lista debe venir ordenada: el primero de cada pareja es el que se queda)

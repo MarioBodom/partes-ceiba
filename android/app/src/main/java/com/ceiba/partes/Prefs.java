@@ -4,9 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
-/** Datos guardados en el móvil: dirección del servidor y sesión del técnico. */
+/** Datos guardados en el móvil: dirección del servidor, sesión del técnico, idioma y actualizaciones. */
 final class Prefs {
     private static final String NOMBRE = "partes";
     /** Servidor del hotel: viene puesto de fábrica, se puede cambiar desde la app. */
@@ -32,6 +33,24 @@ final class Prefs {
 
     static void borrarSesion(Context c) {
         sp(c).edit().remove("token").remove("nombre").remove("avisados").apply();
+    }
+
+    /** Idioma de los textos de la app ("es" o "pt"). Lo elige el técnico en la web; si no, el del móvil. */
+    static String idioma(Context c) {
+        String i = sp(c).getString("idioma", "");
+        if (i.length() > 0) return i;
+        return "es".equals(Locale.getDefault().getLanguage()) ? "es" : "pt";
+    }
+    static void setIdioma(Context c, String i) { sp(c).edit().putString("idioma", i).apply(); }
+
+    /** Cuándo se miró por última vez si hay versión nueva (milisegundos). */
+    static long ultimaComprobacion(Context c) { return sp(c).getLong("actualizacion_mirada", 0); }
+    static void setUltimaComprobacion(Context c, long ms) { sp(c).edit().putLong("actualizacion_mirada", ms).apply(); }
+    /** Última versión que se intentó instalar y cuándo (para no repetir si falla). */
+    static long versionIntentada(Context c) { return sp(c).getLong("actualizacion_version", 0); }
+    static long cuandoIntentada(Context c) { return sp(c).getLong("actualizacion_cuando", 0); }
+    static void setIntento(Context c, long version, long ms) {
+        sp(c).edit().putLong("actualizacion_version", version).putLong("actualizacion_cuando", ms).apply();
     }
 
     /** Ids de trabajos de los que ya se ha mostrado aviso (para no repetir al reconectar). */

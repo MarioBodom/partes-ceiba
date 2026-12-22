@@ -13,7 +13,8 @@ const Comun = (() => {
 
   async function api(metodo, ruta, cuerpo) {
     const s = sesion();
-    const opciones = { method: metodo, headers: {} };
+    // El servidor contesta los errores en el idioma de la pantalla
+    const opciones = { method: metodo, headers: { 'X-Idioma': window.Idioma ? Idioma.actual : 'es' } };
     if (s && s.token) opciones.headers.Authorization = 'Bearer ' + s.token;
     if (cuerpo !== undefined) {
       opciones.headers['Content-Type'] = 'application/json';
@@ -23,18 +24,30 @@ const Comun = (() => {
     try {
       r = await fetch(ruta, opciones);
     } catch {
-      const e = new Error('No hay conexión con el servidor. ¿Estás conectado al WiFi del hotel?');
+      const e = new Error(T('No hay conexión con el servidor. ¿Estás conectado al WiFi del hotel?'));
       e.sinConexion = true;
       throw e;
     }
     let datos = null;
     try { datos = await r.json(); } catch { /* sin cuerpo */ }
     if (!r.ok) {
-      const e = new Error((datos && datos.error) || 'Error ' + r.status);
+      const e = new Error((datos && datos.error) || T('Error {n}', { n: r.status }));
       e.status = r.status;
       throw e;
     }
     return datos;
+  }
+
+  // Si el servidor se ha actualizado con esta pantalla abierta, se recarga sola en cuanto no moleste
+  // (sin ventanas abiertas ni nada a medio escribir)
+  let version = null;
+  function mirarVersion(v) {
+    if (!version || version === v) { version = v; return; }
+    const ocupado = () => !!document.querySelector('#modal:not(.oculto)')
+      || [...document.querySelectorAll('textarea, input')].some((el) =>
+        el.offsetParent && (el === document.activeElement || (el.tagName === 'TEXTAREA' && el.value.trim())));
+    const probar = () => { if (ocupado()) setTimeout(probar, 15000); else location.reload(); };
+    probar();
   }
 
   /** Conexión en tiempo real con reconexión automática */
@@ -53,6 +66,7 @@ const Comun = (() => {
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.hora) horaServidor(msg.hora);
+        if (msg.tipo === 'hola' && msg.version) mirarVersion(msg.version);
         alMensaje(msg);
       };
       ws.onclose = () => {

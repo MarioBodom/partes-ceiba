@@ -137,6 +137,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 14px;
 }
 .aviso button { margin-top: 8px; }
+.aviso a.btn { color: var(--texto); }
 .vacio { text-align: center; color: var(--gris); padding: 40px 16px; }
 .conexion { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.15); }
 .conexion.mal { background: #c0392b; }

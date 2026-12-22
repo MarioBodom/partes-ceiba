@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const Apk = require('./apk.js');
 let DatabaseSync;
 try {
   ({ DatabaseSync } = require('node:sqlite'));
@@ -32,17 +33,37 @@ const DATOS = path.join(BASE, 'datos');
 const COPIAS = path.join(DATOS, 'copias');
 const PUBLIC = path.join(BASE, 'public');
 
+// Huella de las pantallas (html, js y css). Las que estén abiertas la comparan al reconectar y,
+// si ha cambiado porque se ha actualizado el servidor, se recargan solas.
+const VERSION_WEB = (() => {
+  const h = crypto.createHash('sha1');
+  const mirar = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const r = path.join(dir, f.name);
+      if (f.isDirectory()) mirar(r);
+      else if (/\.(html|js|css)$/.test(f.name)) h.update(f.name).update(fs.readFileSync(r));
+    }
+  };
+  mirar(PUBLIC);
+  return h.digest('hex').slice(0, 12);
+})();
+
 // ---------------------------------------------------------------- Configuración
 function leerConfig() {
   const txt = fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^﻿/, '');
   const c = JSON.parse(txt);
   c.puerto = Number(process.env.PUERTO || c.puerto || 8085);
+  if (process.env.PRUEBAS) c.nombreHotel = `${c.nombreHotel} · PRUEBAS`;  // scripts/pruebas.js
   c.tecnicos = c.tecnicos || [];
   c.responsables = c.responsables || ['Responsable'];
   c.tipologias = c.tipologias || ['Varios'];
   c.turnos = c.turnos || [];
   c.recordatorioMinutos = Number(c.recordatorioMinutos || 0);
   c.pinResponsable = String(c.pinResponsable == null ? '' : c.pinResponsable);
+  // Administradores: responsables que además controlan la lista de trabajos predeterminados.
+  // Entran con su propio PIN (pinAdministrador). Si la lista está vacía, todos los responsables pueden.
+  c.administradores = (Array.isArray(c.administradores) ? c.administradores : []).filter((n) => c.responsables.includes(n));
+  c.pinAdministrador = String(c.pinAdministrador == null ? '' : c.pinAdministrador);
   c.codigoTecnicos = String(c.codigoTecnicos == null ? '' : c.codigoTecnicos).trim();
   return c;
 }
@@ -126,7 +147,8 @@ db.exec(`
     token     TEXT PRIMARY KEY,
     rol       TEXT NOT NULL,     -- 'tecnico' | 'responsable'
     nombre    TEXT NOT NULL,
-    creado_en TEXT NOT NULL
+    creado_en TEXT NOT NULL,
+    admin     INTEGER NOT NULL DEFAULT 0  -- 1 = responsable administrador (entró con el PIN de administrador)
   );
   CREATE TABLE IF NOT EXISTS dispositivos_ios (
     apns           TEXT PRIMARY KEY,   -- token de avisos que Apple da a cada iPhone
@@ -158,6 +180,9 @@ db.exec(`
   if (!cols.has('pausado_en')) db.exec('ALTER TABLE trabajos ADD COLUMN pausado_en TEXT');
   if (!cols.has('pausa_seg')) db.exec('ALTER TABLE trabajos ADD COLUMN pausa_seg INTEGER NOT NULL DEFAULT 0');
   if (!cols.has('pausas')) db.exec('ALTER TABLE trabajos ADD COLUMN pausas INTEGER NOT NULL DEFAULT 0');
+  // Sesiones de antes del perfil de administrador: entran como responsable normal hasta volver a iniciar sesión
+  const colsS = new Set(db.prepare('PRAGMA table_info(sesiones)').all().map((c) => c.name));
+  if (!colsS.has('admin')) db.exec('ALTER TABLE sesiones ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
 }
 
 // Si se quita a un técnico de config.json, su sesión deja de valer (no puede seguir usando la app)
@@ -194,7 +219,7 @@ const q = {
      WHERE id = ? AND estado = 'En pausa' AND tecnico = ?`),
   enCursoDe: db.prepare(`SELECT id FROM trabajos WHERE tecnico = ? AND estado = 'En progreso' AND id <> ?`),
   sesion: db.prepare('SELECT * FROM sesiones WHERE token = ?'),
-  crearSesion: db.prepare('INSERT INTO sesiones (token, rol, nombre, creado_en) VALUES (?, ?, ?, ?)'),
+  crearSesion: db.prepare('INSERT INTO sesiones (token, rol, nombre, creado_en, admin) VALUES (?, ?, ?, ?, ?)'),
   borrarSesion: db.prepare('DELETE FROM sesiones WHERE token = ?'),
   guardarIphone: db.prepare(`INSERT INTO dispositivos_ios (apns, sesion, nombre, actualizado_en) VALUES (?, ?, ?, ?)
      ON CONFLICT(apns) DO UPDATE SET sesion = excluded.sesion, nombre = excluded.nombre, actualizado_en = excluded.actualizado_en`),
@@ -219,9 +244,14 @@ const qp = {
   guardarAjuste: db.prepare('INSERT INTO ajustes (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor'),
 };
 const Parecidos = require('./public/parecidos.js');
+// Sinónimos de la primera versión (solo español): si nadie los había cambiado, se usan los nuevos con portugués
+const SINONIMOS_V1 = ['aire acondicionado = ac = a/a = aa = aire = clima = climatizacion = split',
+  'revisar = comprobar = mirar = chequear = verificar = revision', 'bombilla = luz = lampara = foco = fluorescente',
+  'inodoro = wc = vater = retrete', 'desague = atasco = atascado = desatascar = sumidero', 'limpiar = limpieza',
+  'pintar = pintura', 'grifo = griferia'].join('\n');
 function sinonimos() {
   const r = qp.ajuste.get('sinonimos');
-  return r ? r.valor : Parecidos.SINONIMOS_DEFECTO;
+  return r && r.valor !== SINONIMOS_V1 ? r.valor : Parecidos.SINONIMOS_DEFECTO;
 }
 let comparador = Parecidos.crear(sinonimos());
 
@@ -341,11 +371,20 @@ function responder(res, status, datos) {
   });
   res.end(cuerpo);
 }
+// mensaje: en español, con {x} para los datos (vars). Se traduce al contestar (cabecera X-Idioma).
 class ErrorApi extends Error {
-  constructor(status, mensaje) {
+  constructor(status, mensaje, vars) {
     super(mensaje);
     this.status = status;
+    this.vars = vars;
   }
+}
+const Idioma = require('./public/idioma.js');
+function mensajeError(req, e) {
+  const idioma = req.headers['x-idioma'] === 'pt' ? 'pt' : 'es';
+  const vars = e.vars ? { ...e.vars } : null;
+  if (vars && vars.estado) vars.estado = Idioma.traducir(vars.estado, null, idioma);
+  return Idioma.traducir(e.message, vars, idioma);
 }
 function leerCuerpo(req) {
   return new Promise((resolve, reject) => {
@@ -380,6 +419,17 @@ function sesionDe(req, url) {
 function exigir(sesion, rol) {
   if (!sesion) throw new ErrorApi(401, 'Sesión no iniciada o caducada');
   if (rol && sesion.rol !== rol) throw new ErrorApi(403, 'No tienes permiso para esta acción');
+}
+// Administrador = responsable que está en "administradores" y entró con su PIN.
+// Sin administradores en config.json, cualquier responsable lo es (como antes).
+function esAdmin(sesion) {
+  if (!sesion || sesion.rol !== 'responsable') return false;
+  if (!config.administradores.length) return true;
+  return sesion.admin === 1 && config.administradores.includes(sesion.nombre);
+}
+function exigirAdmin(sesion) {
+  exigir(sesion, 'responsable');
+  if (!esAdmin(sesion)) throw new ErrorApi(403, 'Solo el administrador puede crear o cambiar los trabajos predeterminados');
 }
 function texto(v, max = 2000) {
   return String(v == null ? '' : v).trim().slice(0, max);
@@ -450,12 +500,19 @@ async function api(req, res, url) {
   const m = req.method;
   const sesion = sesionDe(req, url);
 
+  // Versión de la app Android que hay en /descargar: la app la mira para actualizarse sola
+  if (ruta === '/api/app' && m === 'GET') {
+    const v = Apk.version(path.join(PUBLIC, 'descargar', 'PartesCeiba.apk'));
+    return responder(res, 200, { versionCode: v ? v.versionCode : 0, versionName: v ? v.versionName : '', apk: '/descargar/PartesCeiba.apk' });
+  }
+
   if (ruta === '/api/config' && m === 'GET') {
     return responder(res, 200, {
       nombreHotel: config.nombreHotel,
       departamento: config.departamento,
       tecnicos: config.tecnicos,
       responsables: config.responsables,
+      administradores: config.administradores,
       tipologias: config.tipologias,
       estados: ESTADOS,
       turnos: config.turnos.map((t) => t.nombre),
@@ -467,11 +524,14 @@ async function api(req, res, url) {
 
   if (ruta === '/api/login' && m === 'POST') {
     const b = await leerCuerpo(req);
-    let rol, nombre;
+    let rol, nombre, admin = 0;
     if (b.rol === 'responsable') {
       nombre = texto(b.nombre, 80) || config.responsables[0];
       if (!config.responsables.includes(nombre)) throw new ErrorApi(400, 'Responsable desconocido');
-      if (config.pinResponsable && String(b.pin || '') !== config.pinResponsable) throw new ErrorApi(401, 'PIN incorrecto');
+      admin = config.administradores.includes(nombre) ? 1 : 0;
+      // El administrador tiene su propio PIN: así los demás responsables no pueden entrar con su nombre
+      const pin = admin && config.pinAdministrador ? config.pinAdministrador : config.pinResponsable;
+      if (pin && String(b.pin || '') !== pin) throw new ErrorApi(401, 'PIN incorrecto');
       rol = 'responsable';
     } else {
       nombre = texto(b.nombre, 80);
@@ -482,9 +542,9 @@ async function api(req, res, url) {
       rol = 'tecnico';
     }
     const token = crypto.randomBytes(24).toString('hex');
-    q.crearSesion.run(token, rol, nombre, ahora());
-    log(`Inicio de sesión: ${nombre} (${rol})`);
-    return responder(res, 200, { token, rol, nombre });
+    q.crearSesion.run(token, rol, nombre, ahora(), admin);
+    log(`Inicio de sesión: ${nombre} (${admin ? 'administrador' : rol})`);
+    return responder(res, 200, { token, rol, nombre, admin: esAdmin({ rol, nombre, admin }) });
   }
 
   if (ruta === '/api/logout' && m === 'POST') {
@@ -517,7 +577,7 @@ async function api(req, res, url) {
 
   if (ruta === '/api/sesion' && m === 'GET') {
     exigir(sesion);
-    return responder(res, 200, { rol: sesion.rol, nombre: sesion.nombre });
+    return responder(res, 200, { rol: sesion.rol, nombre: sesion.nombre, admin: esAdmin(sesion) });
   }
 
   if (ruta === '/api/conectados' && m === 'GET') {
@@ -609,7 +669,7 @@ async function api(req, res, url) {
           r = q.aceptar.run(yo, turnoDe(), ya, ya, id);
           if (!r.changes) {
             const t = q.porId.get(id);
-            throw new ErrorApi(409, t.tecnico ? `Este trabajo ya lo ha cogido ${t.tecnico}` : 'Este trabajo ya no está pendiente');
+            throw t.tecnico ? new ErrorApi(409, 'Este trabajo ya lo ha cogido {t}', { t: t.tecnico }) : new ErrorApi(409, 'Este trabajo ya no está pendiente');
           }
           break;
         case 'En progreso':  // empezar (si estaba aprobado) o reanudar (si estaba en pausa)
@@ -673,7 +733,7 @@ async function api(req, res, url) {
         c.tecnico = null; c.tecnico2 = null; c.aceptado_en = null;
         sinHoras();
       } else {
-        if (!c.tecnico) throw new ErrorApi(400, `Para poner el estado "${c.estado}" hay que elegir un técnico`);
+        if (!c.tecnico) throw new ErrorApi(400, 'Para poner el estado «{estado}» hay que elegir un técnico', { estado: c.estado });
         if (!c.aceptado_en) c.aceptado_en = ya;
         if (c.estado === 'Aprobado') sinHoras();
         if (c.estado === 'En progreso') { c.hora_inicio = c.hora_inicio || ya; c.hora_fin = null; cerrarPausa(); }
@@ -708,13 +768,13 @@ async function api(req, res, url) {
     }
   }
 
-  // --- Trabajos predeterminados (solo responsables)
+  // --- Trabajos predeterminados: todos los responsables los ven y usan; solo el administrador los crea y cambia
   if (ruta === '/api/predeterminados' && m === 'GET') {
     exigir(sesion, 'responsable');
     return responder(res, 200, { lista: qp.todos.all(), sinonimos: sinonimos() });
   }
   if (ruta === '/api/predeterminados' && m === 'POST') {
-    exigir(sesion, 'responsable');
+    exigirAdmin(sesion);
     const d = datosPredeterminado(await leerCuerpo(req), null);
     const ya = ahora();
     const r = qp.insertar.run(d.nombre, d.tipologia, d.descripcion, sesion.nombre, ya, ya);
@@ -724,7 +784,7 @@ async function api(req, res, url) {
   }
   const mP = ruta.match(/^\/api\/predeterminados\/(\d+)(\/juntar)?$/);
   if (mP) {
-    exigir(sesion, 'responsable');
+    exigirAdmin(sesion);
     const id = Number(mP[1]);
     const actual = qp.porId.get(id);
     if (!actual) throw new ErrorApi(404, 'Ese trabajo predeterminado ya no existe (puede que lo haya borrado otro responsable)');
@@ -753,7 +813,7 @@ async function api(req, res, url) {
     }
   }
   if (ruta === '/api/sinonimos' && m === 'PUT') {
-    exigir(sesion, 'responsable');
+    exigirAdmin(sesion);
     const b = await leerCuerpo(req);
     const t = String(b.texto == null ? '' : b.texto).replace(/\r/g, '').slice(0, 5000).trim();
     qp.guardarAjuste.run('sinonimos', t);
@@ -774,7 +834,7 @@ function datosPredeterminado(b, id) {
   if (!nombre) throw new ErrorApi(400, 'Ponle un nombre para la lista');
   if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
   const { mismo } = comparador.comprobar(qp.todos.all(), nombre, '', id);
-  if (mismo) throw new ErrorApi(409, `Ya existe «${mismo.nombre}»: es el mismo trabajo con otro nombre`);
+  if (mismo) throw new ErrorApi(409, 'Ya existe «{n}»: es el mismo trabajo con otro nombre', { n: mismo.nombre });
   return { nombre, tipologia, descripcion };
 }
 function avisarPredeterminados() {
@@ -796,9 +856,9 @@ const servidor = http.createServer(async (req, res) => {
     }
     return servirEstatico(res, decodeURIComponent(url.pathname));
   } catch (e) {
-    if (e instanceof ErrorApi) return responder(res, e.status, { error: e.message });
+    if (e instanceof ErrorApi) return responder(res, e.status, { error: mensajeError(req, e) });
     log('Error:', e);
-    return responder(res, 500, { error: 'Error interno del servidor' });
+    return responder(res, 500, { error: mensajeError(req, new ErrorApi(500, 'Error interno del servidor')) });
   }
 });
 
@@ -830,7 +890,7 @@ servidor.on('upgrade', (req, socket, head) => {
     });
     ws.on('error', () => {});
     if (c.cliente === 'servicio') log(`Avisos conectados: ${sesion.nombre}`);
-    const hola = { tipo: 'hola', nombre: sesion.nombre, rol: sesion.rol, hora: ahora() };
+    const hola = { tipo: 'hola', nombre: sesion.nombre, rol: sesion.rol, hora: ahora(), version: VERSION_WEB };
     if (sesion.rol === 'tecnico') hola.pendientes = q.pendientes.all();
     if (sesion.rol === 'responsable') hola.conectados = tecnicosConectados();
     enviar(ws, hola);

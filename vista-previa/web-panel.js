@@ -13,8 +13,14 @@
   // Al empezar, cuatro técnicos tienen la app con la sesión iniciada
   const conApp = new Set(['Helder', 'Nelson', 'Sene', 'Maiuca']);
   for (const n of conApp) Demo.appConectada(n, true);
-  const pin = q('#login-pin');
-  if (pin) pin.value = '1234';
+  // PIN de prueba según quién entra: Joaquín es el administrador y tiene el suyo
+  const pin = q('#login-pin'), quien = q('#login-nombre');
+  if (pin && quien) {
+    const poner = () => { pin.value = (quien.value || 'Joaquín') === 'Joaquín' ? '4321' : '1234'; };
+    quien.addEventListener('change', poner);
+    new MutationObserver(poner).observe(quien, { childList: true });
+    poner();
+  }
 
   function pintar() {
     if (panel.classList.contains('oculto')) return;
@@ -29,14 +35,14 @@
     q('#demo-trab').innerHTML = abiertos.length ? abiertos.map((t) => {
       let accion = '';
       if (t.estado === 'Pendiente') accion = `<select data-sel="${t.id}" aria-label="Técnico">${opciones}</select><button class="btn" data-id="${t.id}" data-e="Aprobado">acepta</button>`;
-      if (t.estado === 'Aprobado') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} empieza</button>`;
-      if (t.estado === 'En progreso') accion = `<button class="btn" data-id="${t.id}" data-e="Completado" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} termina</button><button class="btn" data-id="${t.id}" data-e="En pausa" data-t="${esc(t.tecnico)}">pausa</button>`;
-      if (t.estado === 'En pausa') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-t="${esc(t.tecnico)}">${esc(t.tecnico)} reanuda</button>`;
+      if (t.estado === 'Aprobado') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-tec="${esc(t.tecnico)}">${esc(t.tecnico)} empieza</button>`;
+      if (t.estado === 'En progreso') accion = `<button class="btn" data-id="${t.id}" data-e="Completado" data-tec="${esc(t.tecnico)}">${esc(t.tecnico)} termina</button><button class="btn" data-id="${t.id}" data-e="En pausa" data-tec="${esc(t.tecnico)}">pausa</button>`;
+      if (t.estado === 'En pausa') accion = `<button class="btn" data-id="${t.id}" data-e="En progreso" data-tec="${esc(t.tecnico)}">${esc(t.tecnico)} reanuda</button>`;
       return `<div class="demo-fila"><div><b>#${t.id} ${esc(t.ubicacion)}</b> <span class="${Comun.claseEstado(t.estado)}">${esc(t.estado)}</span></div><div class="demo-acc">${accion}</div></div>`;
     }).join('') : '<p class="demo-nota">No hay trabajos abiertos. Crea uno con «+ Crear nuevo trabajo».</p>';
     q('#demo-trab').querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       const id = Number(b.dataset.id);
-      const tec = b.dataset.t || q(`[data-sel="${id}"]`).value;
+      const tec = b.dataset.tec || q(`[data-sel="${id}"]`).value;
       try { Demo.comoTecnico(tec, id, b.dataset.e); } catch (e) { Dialogo.aviso(e.message); }
     }));
   }

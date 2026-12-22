@@ -1,6 +1,6 @@
 # Partes de Mantenimiento · Guía de instalación y uso
 
-Versión 1.2 (fase 1: solo Mantenimiento, solo Android).
+Versión 1.3 (fase 1: solo Mantenimiento, solo Android). En español y portugués.
 
 Todo funciona **dentro de la red del hotel**, sin Internet, sin dominio y sin ningún servicio de pago.
 
@@ -21,7 +21,8 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 | `servidor\2-INSTALAR-INICIO-AUTOMATICO.bat` | Lo deja instalado para que arranque solo al encender el PC y abre el puerto en el Firewall. |
 | `servidor\3-DESINSTALAR-INICIO-AUTOMATICO.bat` | Lo quita (los datos no se borran). |
 | `servidor\REINICIAR-SERVIDOR.bat` | Reinicia el servidor después de cambiar la configuración. |
-| `servidor\config.json` | Configuración: puerto, PIN de Joaquín, técnicos, tipologías, turnos. |
+| `servidor\5-SERVIDOR-DE-PRUEBAS.bat` | Prueba una versión nueva en otro puerto, sin tocar el servidor de verdad (ver apartado 8). |
+| `servidor\config.json` | Configuración: puerto, PIN, responsables, administrador, técnicos, tipologías, turnos. |
 | `servidor\datos\` | Se crea sola. Aquí está la base de datos (`partes.db`), las copias diarias y el registro. |
 | `PartesCeiba.apk` | La app Android (también se descarga desde el propio servidor). |
 | `node-portable.zip` | Solo si el Node.js del servidor es anterior a la 22.13 (ver apartado 2). |
@@ -44,7 +45,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 
 1. Copia la carpeta **`servidor`** a `C:\PartesCeiba` (que quede `C:\PartesCeiba\server.js`, `C:\PartesCeiba\config.json`, etc.).
     Es mejor no dejarla en el Escritorio ni en Descargas.
-2. Abre `config.json` con el Bloc de notas y **cambia el PIN de Joaquín** (`"pinResponsable": "1234"`) y el **código del hotel** para los técnicos (`"codigoTecnicos": "mant2026"`). Guarda.
+2. Abre `config.json` con el Bloc de notas y **cambia los PIN**: el de Joaquín, que es el administrador (`"pinAdministrador"`), y el de los demás responsables (`"pinResponsable"`), y el **código del hotel** para los técnicos (`"codigoTecnicos": "mant2026"`). Guarda.
 3. Haz doble clic en **`1-PROBAR-SERVIDOR.bat`**. Se abre una ventana negra con algo así:
 
         PARTES DE MANTENIMIENTO - servidor en marcha
@@ -65,13 +66,14 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 
 ---
 
-## 4. Joaquín (responsable) — web en el PC
+## 4. Responsables (Joaquín, Governancia, Recepción) — web en el PC
 
-1. En el PC de Joaquín, abre el navegador y entra en `http://IP-DEL-SERVIDOR:8085/responsable/` (la dirección azul del paso 4). **Guárdala en favoritos.**
-2. Entra con su nombre y el PIN.
+1. En el PC del responsable, abre el navegador y entra en `http://IP-DEL-SERVIDOR:8085/responsable/` (la dirección azul del paso 4). **Guárdala en favoritos.**
+2. Entra con su nombre y su PIN. El idioma se cambia con los botones **ES / PT**, al entrar o arriba.
+    Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados.
 3. Qué puede hacer:
     - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
-    - **Trabajos predeterminados:** arriba de la ventana de nuevo trabajo hay un buscador para elegir un trabajo que se repite (por ejemplo «Revisar aire acondicionado»). Rellena la descripción y la tipología; la ubicación se pone cada vez. Con **☆ Guardar como predeterminado** se añade a la lista lo que has escrito. La lista es la misma para todos los responsables y avisa si ya existe uno igual o parecido (sin fijarse en tildes, mayúsculas ni sinónimos como «AC» = «aire acondicionado»). En **Gestionar lista** se editan, se borran, se juntan los repetidos y se cambian los sinónimos.
+    - **Trabajos predeterminados:** arriba de la ventana de nuevo trabajo hay un buscador para elegir un trabajo que se repite (por ejemplo «Revisar aire acondicionado»). Rellena la descripción y la tipología; la ubicación se pone cada vez. La lista es la misma para todos los responsables. Solo el administrador ve **☆ Guardar como predeterminado**, que añade a la lista lo que ha escrito y avisa si ya existe uno igual o parecido, en español o en portugués (sin fijarse en tildes, mayúsculas ni sinónimos como «AC» = «ar condicionado»), y **Gestionar lista**, donde se editan, se borran, se juntan los repetidos y se cambian los sinónimos.
     - **Lista de trabajos** con su estado, técnico y horas de inicio, fin y duración. Se actualiza sola en cuanto un técnico acepta, empieza, pausa o termina.
     - **Duración = tiempo trabajado sin contar las pausas.** En los trabajos en marcha va contando sola (⏱ en progreso, ⏸ en pausa) y debajo sale el tiempo que estuvo en pausa. Arriba a la derecha, **Tiempo trabajado** suma lo que se ve en la lista: eligiendo un técnico o un periodo se ve el total de ese técnico o de esos días.
     - Arriba ve **qué técnicos están recibiendo avisos en ese momento** (🟢 app con avisos, 🟡 solo navegador, ⚪ desconectado).
@@ -93,6 +95,7 @@ Joaquín también puede abrir esa misma dirección desde su iPhone (dentro del W
     - La dirección del servidor (`192.168.0.50:8085`) ya viene puesta. Si algún día cambia, se corrige en la pantalla de entrada → «cambiar».
     - Permite las **notificaciones**.
     - Elige tu **nombre**, escribe el **código del hotel** (solo se pide la primera vez) → **Entrar**.
+    - Si sale el cuadro **«Permitir actualizaciones»**, púlsalo y activa **Permitir de esta fuente**: así la app se actualiza sola.
     - Cuando pregunte por la batería («¿Permitir que la app se ejecute siempre en segundo plano?»), pulsa **Permitir**. **Es imprescindible** para que los avisos lleguen con el móvil bloqueado.
 5. Comprueba que en la barra de notificaciones aparece **«Avisos de trabajos · (tu nombre) — Conectado»**. Esa notificación fija es la que mantiene los avisos funcionando; no la quites.
 
@@ -120,6 +123,8 @@ Algunas marcas cierran las apps en segundo plano aunque se haya permitido la bat
 7. Si aceptaste uno por error y aún no lo has empezado: **Devolver**. Vuelve a Pendiente y se avisa otra vez a todos.
 8. **Al terminar el turno: Salir.** Con la sesión cerrada ya no llegan avisos (por ejemplo, en los días libres).
 
+El idioma se cambia con el botón **PT / ES** de arriba; también cambia el de los avisos del móvil.
+
 Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos por hacer y los completados de los últimos 7 días). El técnico solo puede cambiar el estado; el resto de datos los corrige Joaquín.
 
 ---
@@ -141,9 +146,13 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 - **Cambiar técnicos, PIN, tipologías o turnos:** edita `config.json` con el Bloc de notas, guarda y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador.
   Al quitar a un técnico se le cierra la sesión en su móvil; sus trabajos antiguos conservan su nombre.
   Los nombres de los técnicos deben ir entre comillas y separados por comas, por ejemplo: `"tecnicos": ["Eusebio", "Helder", "Lionel", "Maiuca", "Nelson", "Sana", "Sene"]`.
+- **Responsables y administrador:** `"responsables"` es la lista de quienes entran en la web y `"administradores"` la de quienes, además, controlan los trabajos predeterminados. Un administrador tiene que estar en las dos listas.
 - **Registro:** `datos\servidor.log` guarda quién entra, quién acepta cada trabajo, etc. Sirve para revisar problemas.
 - **Mover el servidor a otro PC:** copia toda la carpeta `C:\PartesCeiba` (con `datos`), ejecuta allí el instalador y cambia la dirección del servidor en cada móvil (en la pantalla de entrada de la app → «cambiar»).
-- **Actualizar la app más adelante:** la nueva versión debe firmarse con la misma firma que está en `android\firma\` (contraseña `partesceiba`). **No pierdas esa carpeta**; sin ella habría que desinstalar y reinstalar la app en todos los móviles.
+- **Actualizar el servidor:** copia la carpeta `servidor` nueva encima de `C:\PartesCeiba` (sin borrar `datos` ni `node`) y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador. Los trabajos y las sesiones se conservan y los móviles se reconectan solos en unos segundos.
+- **Probar una versión antes de ponerla:** copia la carpeta `servidor` nueva a otro sitio, por ejemplo `C:\PartesCeiba-pruebas`, y ejecuta allí **`5-SERVIDOR-DE-PRUEBAS.bat`** como administrador. Usa el puerto **8086** y una copia de los datos. En el móvil, en la pantalla de entrada → «cambiar», pon `192.168.0.50:8086`; al terminar, vuelve a poner `192.168.0.50:8085`.
+- **Actualizar la app de los móviles:** desde la versión 1.3 la app se actualiza sola. Coge la versión nueva del propio servidor (`public\descargar\PartesCeiba.apk`) y la instala cuando el técnico sale de la app; en Android 11 o anterior hay que confirmar con un toque. Quien tenga una versión anterior a la 1.3 verá en la app un cuadro amarillo con el botón para descargarla: abre el archivo, pulsa **Actualizar** y ya está (sin desinstalar).
+- **Firma de la app:** cada versión nueva debe firmarse con la misma firma que está en `android\firma\` (contraseña `partesceiba`). **No pierdas esa carpeta**; sin ella habría que desinstalar y reinstalar la app en todos los móviles.
 
 ---
 
@@ -156,7 +165,7 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 | El instalador dice que el puerto está ocupado | Cierra la ventana de prueba si sigue abierta. Si es otra aplicación, cambia `"puerto"` en `config.json`, vuelve a instalar y cambia la dirección en los móviles. |
 | Ha cambiado la IP del servidor | Pon una IP fija o una reserva DHCP en el router. Después cambia la dirección en cada móvil (pantalla de entrada → «cambiar»). |
 | «Código del hotel incorrecto» | El código está en `config.json` → `"codigoTecnicos"`. |
-| Joaquín olvidó el PIN | Está en `config.json` → `"pinResponsable"`. |
+| Olvidaron el PIN | Está en `config.json`: `"pinAdministrador"` es el de Joaquín y `"pinResponsable"` el de los demás. |
 
 ---
 

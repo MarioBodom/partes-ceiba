@@ -9,6 +9,7 @@ let trabajos = [];
 let filtroEstado = '';
 let rt = null;
 let resaltar = new Set();
+let yo = null;            // sesión actual: { nombre, admin }
 
 function mostrar(id) {
   for (const v of ['v-login', 'v-main']) $('#' + v).classList.toggle('oculto', v !== id);
@@ -18,25 +19,30 @@ async function iniciar() {
   try {
     config = await C.api('GET', '/api/config');
   } catch (e) {
-    document.body.innerHTML = `<div class="login"><h1>Sin conexión</h1><p>${C.esc(e.message)}</p>
-      <button class="btn btn-primario btn-grande" onclick="location.reload()">Reintentar</button></div>`;
+    document.body.innerHTML = `<div class="login"><h1>${T('Sin conexión')}</h1><p>${C.esc(e.message)}</p>
+      <button class="btn btn-primario btn-grande" onclick="location.reload()">${T('Reintentar')}</button></div>`;
     return;
   }
-  document.title = `Partes de ${config.departamento} · ${config.nombreHotel}`;
-  $('#titulo').textContent = `Partes de ${config.departamento} · ${config.nombreHotel}`;
+  pintarTitulo();
   $('#login-nombre').innerHTML = config.responsables.map((n) => `<option>${C.esc(n)}</option>`).join('');
   $('#f-tecnico').insertAdjacentHTML('beforeend', config.tecnicos.map((n) => `<option>${C.esc(n)}</option>`).join(''));
   const s = C.sesion();
   if (s && s.rol === 'responsable') {
     try {
-      await C.api('GET', '/api/sesion');
-      return entrar(s);
+      const info = await C.api('GET', '/api/sesion');  // trae si es administrador
+      return entrar({ ...s, ...info });
     } catch (e) {
       if (!e.sinConexion) C.guardarSesion(null);
     }
   }
   mostrar('v-login');
   $('#login-pin').focus();
+}
+
+function pintarTitulo() {
+  const t = T('Partes de {d} · {h}', { d: T(config.departamento), h: config.nombreHotel });
+  document.title = t;
+  $('#titulo').textContent = t;
 }
 
 async function login() {
@@ -55,7 +61,7 @@ $('#login-entrar').addEventListener('click', login);
 $('#login-pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
 
 $('#btn-salir').addEventListener('click', async () => {
-  if (!confirm('¿Cerrar sesión?')) return;
+  if (!confirm(T('¿Cerrar sesión?'))) return;
   try { await C.api('POST', '/api/logout'); } catch { /* */ }
   C.guardarSesion(null);
   if (rt) rt.cerrar();
@@ -64,14 +70,27 @@ $('#btn-salir').addEventListener('click', async () => {
   mostrar('v-login');
 });
 
+let enLinea = false;
+function pintarConexion() {
+  const el = $('#conexion');
+  el.classList.toggle('mal', !enLinea);
+  el.textContent = '● ' + (enLinea ? T('En línea') : T('Sin conexión con el servidor'));
+}
+
+// Nombre en la cabecera; el administrador lleva su etiqueta
+function pintarQuien() {
+  if (!yo) return;
+  $('#quien').innerHTML = C.esc(yo.nombre) + (yo.admin ? ` <span class="chip-admin">${T('Administrador')}</span>` : '');
+}
+
 function entrar(s) {
-  $('#quien').textContent = s.nombre;
+  yo = { nombre: s.nombre, admin: !!s.admin };
+  pintarQuien();
   mostrar('v-main');
   if (!rt) {
     rt = C.tiempoReal(alMensaje, (ok) => {
-      const el = $('#conexion');
-      el.classList.toggle('mal', !ok);
-      el.textContent = ok ? '● En línea' : '● Sin conexión con el servidor';
+      enLinea = ok;
+      pintarConexion();
       if (ok) { cargar(); cargarPredet(); }
     });
   }
@@ -95,9 +114,9 @@ function alMensaje(msg) {
     const t = msg.trabajo;
     const antes = trabajos.find((x) => x.id === t.id);
     if (antes && antes.estado !== t.estado) {
-      const txt = { Aprobado: `${t.tecnico} ha aceptado`, 'En progreso': `${t.tecnico} ha ${antes.estado === 'En pausa' ? 'reanudado' : 'empezado'}`,
-        'En pausa': `${t.tecnico} ha pausado`, Completado: `${t.tecnico} ha completado` }[t.estado];
-      if (txt) C.toast(`${txt}: ${t.ubicacion}`);
+      const txt = { Aprobado: '{t} ha aceptado: {u}', 'En progreso': antes.estado === 'En pausa' ? '{t} ha reanudado: {u}' : '{t} ha empezado: {u}',
+        'En pausa': '{t} ha pausado: {u}', Completado: '{t} ha completado: {u}' }[t.estado];
+      if (txt) C.toast(T(txt, { t: t.tecnico, u: t.ubicacion }));
     }
     resaltar.add(t.id);
   }
@@ -108,15 +127,17 @@ function alMensaje(msg) {
   }
 }
 
+let ultimosConectados = [];
 function pintarConectados(lista) {
+  ultimosConectados = lista;
   const conAvisos = lista.filter((x) => x.avisos).length;
-  $('#conectados').innerHTML = `<b>Técnicos que reciben avisos ahora (${conAvisos}):</b>` +
+  $('#conectados').innerHTML = `<b>${T('Técnicos que reciben avisos ahora ({n}):', { n: conAvisos })}</b>` +
     lista.map((x) => {
       const cls = x.avisos ? 'si' : x.web ? 'web' : '';
-      const tit = x.avisos ? 'Sesión iniciada en la app: recibe avisos' : x.web ? 'Solo en el navegador: no recibe avisos con el móvil bloqueado' : 'Sin sesión iniciada o fuera de la red';
+      const tit = T(x.avisos ? 'Sesión iniciada en la app: recibe avisos' : x.web ? 'Solo en el navegador: no recibe avisos con el móvil bloqueado' : 'Sin sesión iniciada o fuera de la red');
       return `<span title="${tit}"><span class="punto ${cls}"></span>${C.esc(x.nombre)}</span>`;
     }).join('') +
-    `<span style="color:var(--gris);font-size:12px;margin-left:auto">🟢 app con avisos · 🟡 solo navegador · ⚪ desconectado</span>`;
+    `<span style="color:var(--gris);font-size:12px;margin-left:auto">${T('🟢 app con avisos · 🟡 solo navegador · ⚪ desconectado')}</span>`;
 }
 
 // ------------------------------------------------------------ Filtros y carga
@@ -157,7 +178,7 @@ function celdaDuracion(t) {
   const { trabajo, pausa } = C.tiempos(t);
   if (trabajo == null) return '';
   const icono = { 'En progreso': '⏱️ ', 'En pausa': '⏸️ ' }[t.estado] || '';
-  return `${icono}${C.textoMin(trabajo)}${pausa >= 60000 ? `<br><small class="en-pausa">+ ${C.textoMin(pausa)} en pausa</small>` : ''}`;
+  return `${icono}${C.textoMin(trabajo)}${pausa >= 60000 ? `<br><small class="en-pausa">${T('+ {m} en pausa', { m: C.textoMin(pausa) })}</small>` : ''}`;
 }
 function pintarTiempos() {
   let total = 0, pausas = 0;
@@ -168,7 +189,7 @@ function pintarTiempos() {
   }
   const caja = $('#caja-tiempo');
   if (caja) caja.innerHTML = `<div class="n">${C.textoMin(total).replace(' min', '<small> min</small>')}</div>
-    <div class="t">Tiempo trabajado${pausas >= 60000 ? ` · ${C.textoMin(pausas)} en pausa` : ''}</div>`;
+    <div class="t">${T('Tiempo trabajado')}${pausas >= 60000 ? ' · ' + T('{m} en pausa', { m: C.textoMin(pausas) }) : ''}</div>`;
   document.querySelectorAll('#tabla td[data-dur]').forEach((td) => {
     const t = trabajos.find((x) => x.id === Number(td.dataset.dur));
     if (t) td.innerHTML = celdaDuracion(t);
@@ -181,30 +202,30 @@ function pintar() {
   const cuenta = { '': trabajos.length };
   for (const e of config.estados) cuenta[e] = trabajos.filter((t) => t.estado === e).length;
   $('#resumen').innerHTML = [['', 'Todos'], ...config.estados.map((e) => [e, e])]
-    .map(([e, t]) => `<div class="caja ${filtroEstado === e ? 'sel' : ''}" data-e="${e}"><div class="n">${cuenta[e]}</div><div class="t">${e ? `<span class="${C.claseEstado(e)}">${t}</span>` : t}</div></div>`)
-    .join('') + '<div class="caja caja-tiempo" id="caja-tiempo" title="Suma del tiempo trabajado (sin pausas) de los trabajos de la lista"></div>';
+    .map(([e, t]) => `<div class="caja ${filtroEstado === e ? 'sel' : ''}" data-e="${e}"><div class="n">${cuenta[e]}</div><div class="t">${e ? `<span class="${C.claseEstado(e)}">${T(t)}</span>` : T(t)}</div></div>`)
+    .join('') + `<div class="caja caja-tiempo" id="caja-tiempo" title="${T('Suma del tiempo trabajado (sin pausas) de los trabajos de la lista')}"></div>`;
   $('#resumen').querySelectorAll('.caja[data-e]').forEach((el) => el.addEventListener('click', () => { filtroEstado = el.dataset.e; pintar(); }));
 
   const lista = listaVisible();
   $('#tabla').innerHTML = lista.map((t) => `
     <tr data-id="${t.id}" class="${resaltar.has(t.id) ? 'nuevo-resaltado' : ''}">
       <td class="c-id">${t.id}</td>
-      <td data-l="Fecha">${C.fecha(t.fecha)}<br><small style="color:var(--gris)">${C.hora(t.creado_en)}</small></td>
-      <td data-l="Turno">${C.esc(t.turno || '')}</td>
+      <td data-l="${T('Fecha')}">${C.fecha(t.fecha)}<br><small style="color:var(--gris)">${C.hora(t.creado_en)}</small></td>
+      <td data-l="${T('Turno')}">${C.esc(t.turno ? T(t.turno) : '')}</td>
       <td class="c-ubic"><b>${C.esc(t.ubicacion)}</b></td>
-      <td class="desc" data-l="Descripción">${C.esc(t.descripcion)}${t.observaciones ? `<br><small style="color:var(--gris)">Obs.: ${C.esc(t.observaciones)}</small>` : ''}</td>
-      <td data-l="Tipología">${C.esc(t.tipologia || '')}</td>
-      <td data-l="Técnico">${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' / '))}</td>
-      <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(t.estado)}</span></td>
-      <td data-l="Inicio">${C.hora(t.hora_inicio)}</td>
-      <td data-l="Fin">${C.hora(t.hora_fin)}</td>
-      <td data-l="Duración" data-dur="${t.id}">${celdaDuracion(t)}</td>
+      <td class="desc" data-l="${T('Descripción')}">${C.esc(t.descripcion)}${t.observaciones ? `<br><small style="color:var(--gris)">${T('Obs.:')} ${C.esc(t.observaciones)}</small>` : ''}</td>
+      <td data-l="${T('Tipología')}">${C.esc(t.tipologia ? T(t.tipologia) : '')}</td>
+      <td data-l="${T('Técnico')}">${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' / '))}</td>
+      <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></td>
+      <td data-l="${T('Inicio')}">${C.hora(t.hora_inicio)}</td>
+      <td data-l="${T('Fin')}">${C.hora(t.hora_fin)}</td>
+      <td data-l="${T('Duración')}" data-dur="${t.id}">${celdaDuracion(t)}</td>
     </tr>`).join('');
   resaltar = new Set();
   $('#vacio').classList.toggle('oculto', lista.length > 0);
   $('#tabla').querySelectorAll('tr').forEach((tr) => tr.addEventListener('click', () => abrirEditar(Number(tr.dataset.id))));
   pintarTiempos();
-  $('#pie').textContent = `Actualizado a las ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}. La lista se actualiza sola.`;
+  $('#pie').textContent = T('Actualizado a las {h}. La lista se actualiza sola.', { h: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) });
 }
 
 $('#btn-exportar').addEventListener('click', () => {
@@ -222,9 +243,10 @@ function cerrarModal() { $('#modal').classList.add('oculto'); }
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') cerrarModal(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarModal(); });
 
-const opciones = (lista, sel, vacio) =>
+// tr: traducir lo que se ve (tipologías, turnos, estados). El valor se queda en español.
+const opciones = (lista, sel, vacio, tr) =>
   (vacio !== undefined ? `<option value="">${vacio}</option>` : '') +
-  lista.map((x) => `<option ${x === sel ? 'selected' : ''}>${C.esc(x)}</option>`).join('');
+  lista.map((x) => `<option value="${C.esc(x)}" ${x === sel ? 'selected' : ''}>${C.esc(tr ? T(x) : x)}</option>`).join('');
 // Para trabajos antiguos: añade a la lista el técnico que ya tenía aunque ya no esté en config.json
 const conActual = (lista, v) => (v && !lista.includes(v) ? [...lista, v] : lista);
 
@@ -235,7 +257,9 @@ let sinTexto = Parecidos.SINONIMOS_DEFECTO;
 let comp = Parecidos.crear(sinTexto);   // compara nombres para avisar de repetidos
 let alCambiarPredet = null;             // repinta la pantalla de gestionar si está abierta
 const predPorId = (id) => predet.find((p) => p.id === Number(id));
-const usosTxt = (n) => `${n} ${n === 1 ? 'uso' : 'usos'}`;
+const usosTxt = (n) => (n === 1 ? T('1 uso') : T('{n} usos', { n }));
+// Quién puede añadir predeterminados (para el aviso a los demás responsables)
+const nombresAdmin = () => (config.administradores && config.administradores.length ? config.administradores.join(T(' o ')) : T('el administrador'));
 
 async function cargarPredet() {
   try {
@@ -253,20 +277,20 @@ function errorModal(txt) {
   e.textContent = txt;
   e.classList.toggle('oculto', !txt);
 }
-const tarjetaParecido = (p) => `<div class="pd-par"><div class="t"><b>${C.esc(p.nombre)}</b> <span class="chip">${C.esc(p.tipologia || 'Sin tipología')}</span><small>${C.esc(p.descripcion)}</small></div>
-  <button class="btn" data-usar="${p.id}">Usar ese</button></div>`;
+const tarjetaParecido = (p) => `<div class="pd-par"><div class="t"><b>${C.esc(p.nombre)}</b> <span class="chip">${C.esc(p.tipologia ? T(p.tipologia) : T('Sin tipología'))}</span><small>${C.esc(p.descripcion)}</small></div>
+  <button class="btn" data-usar="${p.id}">${T('Usar ese')}</button></div>`;
 // Aviso al guardar uno: si ya existe (mismo nombre) no deja guardar; si se parece, pregunta
 function pintarAviso(caja, boton, r, textoNormal) {
   if (r.mismo) {
     caja.className = 'pd-aviso mismo';
-    caja.innerHTML = `<b>Ya existe: es el mismo trabajo con otro nombre.</b>${tarjetaParecido(r.mismo)}`;
+    caja.innerHTML = `<b>${T('Ya existe: es el mismo trabajo con otro nombre.')}</b>${tarjetaParecido(r.mismo)}`;
     boton.disabled = true;
     boton.textContent = textoNormal;
   } else if (r.parecidos.length) {
     caja.className = 'pd-aviso';
-    caja.innerHTML = `<b>Hay predeterminados parecidos. ¿Es alguno de estos?</b>${r.parecidos.map(tarjetaParecido).join('')}`;
+    caja.innerHTML = `<b>${T('Hay predeterminados parecidos. ¿Es alguno de estos?')}</b>${r.parecidos.map(tarjetaParecido).join('')}`;
     boton.disabled = false;
-    boton.textContent = 'Crear igualmente';
+    boton.textContent = T('Crear igualmente');
   } else {
     caja.className = 'pd-aviso oculto';
     caja.innerHTML = '';
@@ -280,39 +304,40 @@ $('#btn-nuevo').addEventListener('click', () => ventanaNuevo());
 // Ventana "Nuevo trabajo". «antes» recupera lo escrito al volver de "Gestionar lista".
 function ventanaNuevo(antes) {
   const ahora = new Date();
+  const admin = !!(yo && yo.admin);  // solo el administrador crea y gestiona predeterminados
   let selId = null;
   $('#modal-contenido').style.maxWidth = '';
   alCambiarPredet = null;
   abrirModal(`
-    <h2>Nuevo trabajo</h2>
+    <h2>${T('Nuevo trabajo')}</h2>
     <div id="m-error" class="error oculto"></div>
     <div class="campo pd-pred">
-      <div class="pd-fila"><label for="m-pred">Trabajo predeterminado</label><button class="pd-link" id="pd-gest">Gestionar lista</button></div>
+      <div class="pd-fila"><label for="m-pred">${T('Trabajo predeterminado')}</label>${admin ? `<button class="pd-link" id="pd-gest">${T('Gestionar lista')}</button>` : ''}</div>
       <div class="pd-combo">
-        <input id="m-pred" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pd-lista" placeholder="Ninguno (trabajo normal). Escribe para buscar…">
-        <button class="pd-x oculto" id="pd-x" aria-label="Quitar el predeterminado">✕</button>
+        <input id="m-pred" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pd-lista" placeholder="${T('Ninguno (trabajo normal). Escribe para buscar…')}">
+        <button class="pd-x oculto" id="pd-x" aria-label="${T('Quitar el predeterminado')}">✕</button>
         <ul id="pd-lista" class="pd-lista oculto" role="listbox"></ul>
       </div>
-      <small>Opcional. Al elegir uno se rellenan la descripción y la tipología.</small>
+      <small>${T('Opcional. Al elegir uno se rellenan la descripción y la tipología.')}</small>
     </div>
-    <div class="campo"><label for="m-ubic">Ubicación</label><input id="m-ubic" placeholder="Ej.: 315, Piscina, Cocina…" maxlength="200"></div>
+    <div class="campo"><label for="m-ubic">${T('Ubicación')}</label><input id="m-ubic" placeholder="${T('Ej.: 315, Piscina, Cocina…')}" maxlength="200"></div>
     <div class="dos">
-      <div class="campo"><label>Fecha</label><div class="fijo">${ahora.toLocaleDateString('es-ES')} ${ahora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} (automática)</div></div>
-      <div class="campo"><label for="m-tipo">Tipología</label><select id="m-tipo">${opciones(config.tipologias, '', '— Sin indicar —')}</select></div>
+      <div class="campo"><label>${T('Fecha')}</label><div class="fijo">${ahora.toLocaleDateString('es-ES')} ${ahora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} ${T('(automática)')}</div></div>
+      <div class="campo"><label for="m-tipo">${T('Tipología')}</label><select id="m-tipo">${opciones(config.tipologias, '', T('— Sin indicar —'), true)}</select></div>
     </div>
-    <div class="campo"><label for="m-desc">Descripción</label><textarea id="m-desc" placeholder="¿Qué hay que hacer?"></textarea></div>
-    <div class="pd-guardar">
-      <button class="pd-sec" id="pd-g">☆ Guardar como predeterminado</button>
+    <div class="campo"><label for="m-desc">${T('Descripción')}</label><textarea id="m-desc" placeholder="${T('¿Qué hay que hacer?')}"></textarea></div>
+    ${admin ? `<div class="pd-guardar">
+      <button class="pd-sec" id="pd-g">☆ ${T('Guardar como predeterminado')}</button>
       <div class="pd-panel oculto" id="pd-gp">
-        <p>Se guardan la descripción y la tipología para usarlas otras veces. La ubicación se pone en cada trabajo.</p>
-        <div class="campo"><label for="pd-gn">Nombre en la lista</label><input id="pd-gn" maxlength="60"></div>
+        <p>${T('Se guardan la descripción y la tipología para usarlas otras veces. La ubicación se pone en cada trabajo.')}</p>
+        <div class="campo"><label for="pd-gn">${T('Nombre en la lista')}</label><input id="pd-gn" maxlength="60"></div>
         <div id="pd-par" class="pd-aviso oculto"></div>
-        <div class="botones"><button class="btn" id="pd-gc">Cancelar</button><button class="btn btn-primario" id="pd-gs">Guardar predeterminado</button></div>
+        <div class="botones"><button class="btn" id="pd-gc">${T('Cancelar')}</button><button class="btn btn-primario" id="pd-gs">${T('Guardar predeterminado')}</button></div>
       </div>
-    </div>
+    </div>` : `<p class="pd-nota">${T('¿Falta un trabajo en la lista de predeterminados? Pídeselo a {n}.', { n: C.esc(nombresAdmin()) })}</p>`}
     <div class="botones">
-      <button class="btn" id="m-cancelar">Cancelar</button>
-      <button class="btn btn-primario" id="m-guardar">Guardar y avisar</button>
+      <button class="btn" id="m-cancelar">${T('Cancelar')}</button>
+      <button class="btn btn-primario" id="m-guardar">${T('Guardar y avisar')}</button>
     </div>`);
   $('#m-cancelar').onclick = cerrarModal;
   const q = $('#m-pred');
@@ -344,9 +369,9 @@ function ventanaNuevo(antes) {
     const p = selId && predPorId(selId);
     const filtro = p && q.value === p.nombre ? '' : q.value;  // con uno elegido, al abrir se ven todos
     const items = predet.filter((x) => comp.coincide(x, filtro));
-    let html = '<li class="ninguno" data-id="" role="option">Ninguno (trabajo normal)</li>';
-    html += items.map((x) => `<li data-id="${x.id}" role="option"><b>${C.esc(x.nombre)}</b><span class="chip">${C.esc(x.tipologia || '—')}</span><small>${usosTxt(x.usos)}</small></li>`).join('');
-    if (!items.length) html += `<li class="nada">${predet.length ? `No hay ninguno con «${C.esc(filtro)}».` : 'Aún no hay predeterminados. Se crean con «☆ Guardar como predeterminado».'}</li>`;
+    let html = `<li class="ninguno" data-id="" role="option">${T('Ninguno (trabajo normal)')}</li>`;
+    html += items.map((x) => `<li data-id="${x.id}" role="option"><b>${C.esc(x.nombre)}</b><span class="chip">${C.esc(x.tipologia ? T(x.tipologia) : '—')}</span><small>${usosTxt(x.usos)}</small></li>`).join('');
+    if (!items.length) html += `<li class="nada">${predet.length ? T('No hay ninguno con «{q}».', { q: C.esc(filtro) }) : admin ? T('Aún no hay predeterminados. Se crean con «☆ Guardar como predeterminado».') : T('Aún no hay trabajos predeterminados.')}</li>`;
     $('#pd-lista').innerHTML = html;
     $('#pd-lista').classList.remove('oculto');
     q.setAttribute('aria-expanded', 'true');
@@ -395,62 +420,64 @@ function ventanaNuevo(antes) {
   });
   $('#pd-x').onclick = () => elegir(null);
 
-  // ----- Guardar como predeterminado (con aviso de parecidos)
-  const revisar = () => pintarAviso($('#pd-par'), $('#pd-gs'), comp.comprobar(predet, $('#pd-gn').value, $('#m-desc').value, null), 'Guardar predeterminado');
-  const cerrarPanel = () => { $('#pd-gp').classList.add('oculto'); $('#pd-g').classList.remove('oculto'); };
-  $('#pd-g').onclick = () => {
-    const d = $('#m-desc').value.trim();
-    if (!d) return errorModal('Escribe primero la descripción para poder guardarla como predeterminado.');
-    errorModal('');
-    const sel = selId && predPorId(selId);
-    $('#pd-gn').value = sel ? sel.nombre : d.split(/[.\n:]/)[0].slice(0, 60);
-    $('#pd-gp').classList.remove('oculto');
-    $('#pd-g').classList.add('oculto');
-    revisar();
-    $('#pd-gn').focus();
-    $('#pd-gn').select();
-  };
-  $('#pd-gn').addEventListener('input', revisar);
-  $('#pd-par').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-usar]');
-    if (!b) return;
-    const p = predPorId(b.dataset.usar);
-    cerrarPanel();
-    if (p) {
-      elegir(p.id);
-      C.toast(`Se usa el predeterminado que ya existía: «${p.nombre}».`);
-    }
-  });
-  $('#pd-gc').onclick = cerrarPanel;
-  $('#pd-gs').onclick = async () => {
-    const nombre = $('#pd-gn').value.trim();
-    if (!nombre) return errorModal('Ponle un nombre para la lista.');
-    if (comp.comprobar(predet, nombre, '', null).mismo) return;
-    const b = $('#pd-gs');
-    b.disabled = true;
-    try {
-      const p = await C.api('POST', '/api/predeterminados', { nombre, tipologia: $('#m-tipo').value, descripcion: $('#m-desc').value });
-      await cargarPredet();
+  // ----- Guardar como predeterminado (con aviso de parecidos). Solo el administrador.
+  if (admin) {
+    const revisar = () => pintarAviso($('#pd-par'), $('#pd-gs'), comp.comprobar(predet, $('#pd-gn').value, $('#m-desc').value, null), T('Guardar predeterminado'));
+    const cerrarPanel = () => { $('#pd-gp').classList.add('oculto'); $('#pd-g').classList.remove('oculto'); };
+    $('#pd-g').onclick = () => {
+      const d = $('#m-desc').value.trim();
+      if (!d) return errorModal(T('Escribe primero la descripción para poder guardarla como predeterminado.'));
       errorModal('');
-      selId = p.id;
-      q.value = p.nombre;
-      $('#pd-x').classList.remove('oculto');
+      const sel = selId && predPorId(selId);
+      $('#pd-gn').value = sel ? sel.nombre : d.split(/[.\n:]/)[0].slice(0, 60);
+      $('#pd-gp').classList.remove('oculto');
+      $('#pd-g').classList.add('oculto');
+      revisar();
+      $('#pd-gn').focus();
+      $('#pd-gn').select();
+    };
+    $('#pd-gn').addEventListener('input', revisar);
+    $('#pd-par').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-usar]');
+      if (!b) return;
+      const p = predPorId(b.dataset.usar);
       cerrarPanel();
-      const g = $('#pd-g');
-      g.disabled = true;
-      g.textContent = '★ Guardado como predeterminado';
-      C.toast(`«${p.nombre}» ya está en la lista de trabajos predeterminados.`);
-    } catch (e) {
-      errorModal(e.message);
-      b.disabled = false;
-    }
-  };
+      if (p) {
+        elegir(p.id);
+        C.toast(T('Se usa el predeterminado que ya existía: «{n}».', { n: p.nombre }));
+      }
+    });
+    $('#pd-gc').onclick = cerrarPanel;
+    $('#pd-gs').onclick = async () => {
+      const nombre = $('#pd-gn').value.trim();
+      if (!nombre) return errorModal(T('Ponle un nombre para la lista.'));
+      if (comp.comprobar(predet, nombre, '', null).mismo) return;
+      const b = $('#pd-gs');
+      b.disabled = true;
+      try {
+        const p = await C.api('POST', '/api/predeterminados', { nombre, tipologia: $('#m-tipo').value, descripcion: $('#m-desc').value });
+        await cargarPredet();
+        errorModal('');
+        selId = p.id;
+        q.value = p.nombre;
+        $('#pd-x').classList.remove('oculto');
+        cerrarPanel();
+        const g = $('#pd-g');
+        g.disabled = true;
+        g.textContent = '★ ' + T('Guardado como predeterminado');
+        C.toast(T('«{n}» ya está en la lista de trabajos predeterminados.', { n: p.nombre }));
+      } catch (e) {
+        errorModal(e.message);
+        b.disabled = false;
+      }
+    };
 
-  // ----- Gestionar lista: al volver se recupera lo escrito
-  $('#pd-gest').onclick = () => {
-    const estado = { selId, ubic: $('#m-ubic').value, desc: $('#m-desc').value, tipo: $('#m-tipo').value };
-    gestionarPredet(() => ventanaNuevo(estado));
-  };
+    // ----- Gestionar lista: al volver se recupera lo escrito
+    $('#pd-gest').onclick = () => {
+      const estado = { selId, ubic: $('#m-ubic').value, desc: $('#m-desc').value, tipo: $('#m-tipo').value };
+      gestionarPredet(() => ventanaNuevo(estado));
+    };
+  }
   if (antes) {
     $('#m-ubic').value = antes.ubic;
     $('#m-desc').value = antes.desc;
@@ -471,7 +498,7 @@ function ventanaNuevo(antes) {
         predeterminado: selId || undefined,
       });
       cerrarModal();
-      C.toast('Trabajo creado. Se ha avisado a los técnicos con sesión iniciada.');
+      C.toast(T('Trabajo creado. Se ha avisado a los técnicos con sesión iniciada.'));
       cargar();
     } catch (e) {
       errorModal(e.message);
@@ -484,19 +511,19 @@ function ventanaNuevo(antes) {
 function gestionarPredet(volver) {
   $('#modal-contenido').style.maxWidth = '760px';
   abrirModal(`
-    <h2>Trabajos predeterminados</h2>
-    <p class="pd-sub">Los comparten todos los responsables. Editar o borrar uno no cambia los trabajos que ya se crearon con él.</p>
+    <h2>${T('Trabajos predeterminados')}</h2>
+    <p class="pd-sub">${T('Los comparten todos los responsables. Editar o borrar uno no cambia los trabajos que ya se crearon con él.')}</p>
     <div id="m-error" class="error oculto"></div>
     <div id="pd-rep"></div>
-    <div class="pd-gbar"><input id="pd-gq" placeholder="Buscar…" autocomplete="off" aria-label="Buscar predeterminado"><button class="btn btn-primario" id="pd-gnuevo">+ Nuevo</button></div>
+    <div class="pd-gbar"><input id="pd-gq" placeholder="${T('Buscar…')}" autocomplete="off" aria-label="${T('Buscar predeterminado')}"><button class="btn btn-primario" id="pd-gnuevo">+ ${T('Nuevo')}</button></div>
     <div id="pd-gform"></div>
     <ul class="pd-glista" id="pd-glista"></ul>
-    <details class="pd-sin"><summary>Sinónimos para detectar parecidos</summary>
-      <p>Una línea por grupo, con las palabras separadas por «=». Así «Revisar AC» y «Comprobar aire acondicionado» se reconocen como el mismo trabajo.</p>
-      <textarea id="pd-sint" spellcheck="false" aria-label="Sinónimos"></textarea>
-      <div class="botones"><button class="btn" id="pd-sing">Guardar sinónimos</button></div>
+    <details class="pd-sin"><summary>${T('Sinónimos para detectar parecidos')}</summary>
+      <p>${T('Una línea por grupo, con las palabras separadas por «=». Así «Revisar AC» y «Comprobar aire acondicionado» se reconocen como el mismo trabajo. Sirven en español y en portugués.')}</p>
+      <textarea id="pd-sint" spellcheck="false" aria-label="${T('Sinónimos')}"></textarea>
+      <div class="botones"><button class="btn" id="pd-sing">${T('Guardar sinónimos')}</button></div>
     </details>
-    <div class="botones"><button class="btn btn-primario" id="pd-gvolver">Volver</button></div>`);
+    <div class="botones"><button class="btn btn-primario" id="pd-gvolver">${T('Volver')}</button></div>`);
   $('#pd-sint').value = sinTexto;
   $('#pd-gvolver').onclick = () => { alCambiarPredet = null; volver(); };
   $('#pd-gq').addEventListener('input', pintarLista);
@@ -505,7 +532,7 @@ function gestionarPredet(volver) {
     try {
       await C.api('PUT', '/api/sinonimos', { texto: $('#pd-sint').value });
       await cargarPredet();
-      C.toast('Sinónimos guardados.');
+      C.toast(T('Sinónimos guardados.'));
     } catch (e) { errorModal(e.message); }
   };
   // Si cambia la lista (aquí u otro responsable), se repinta, salvo con un formulario abierto
@@ -519,9 +546,9 @@ function gestionarPredet(volver) {
   function pintarTodo() { pintarRepetidos(); pintarLista(); }
   function pintarRepetidos() {
     const pares = comp.repetidos(predet);
-    $('#pd-rep').innerHTML = pares.length ? `<div class="pd-rep"><b>Posibles repetidos</b>${pares.slice(0, 4).map((x) =>
-      `<div class="pd-par"><div class="t">«${C.esc(x.b.nombre)}» parece el mismo trabajo que «${C.esc(x.a.nombre)}».<small>Al juntarlos se queda «${C.esc(x.a.nombre)}», el más usado, y se le suman los ${usosTxt(x.b.usos)} del otro.</small></div>
-      <button class="btn" data-junta="${x.a.id}|${x.b.id}">Juntar</button></div>`).join('')}</div>` : '';
+    $('#pd-rep').innerHTML = pares.length ? `<div class="pd-rep"><b>${T('Posibles repetidos')}</b>${pares.slice(0, 4).map((x) =>
+      `<div class="pd-par"><div class="t">${T('«{b}» parece el mismo trabajo que «{a}».', { a: C.esc(x.a.nombre), b: C.esc(x.b.nombre) })}<small>${T('Al juntarlos se queda «{a}», el más usado, y se le suman los {u} del otro.', { a: C.esc(x.a.nombre), u: usosTxt(x.b.usos) })}</small></div>
+      <button class="btn" data-junta="${x.a.id}|${x.b.id}">${T('Juntar')}</button></div>`).join('')}</div>` : '';
     $('#pd-rep').querySelectorAll('[data-junta]').forEach((b) => {
       b.onclick = () => { const [a, z] = b.dataset.junta.split('|'); juntar(a, z); };
     });
@@ -530,13 +557,13 @@ function gestionarPredet(volver) {
     const lista = predet.filter((p) => comp.coincide(p, $('#pd-gq').value));
     $('#pd-glista').innerHTML = lista.length ? lista.map((p) => `<li class="pd-gitem" id="pd-i-${p.id}">
       <div class="pd-gcab">
-        <div class="pd-gtxt"><b>${C.esc(p.nombre)}</b> <span class="chip">${C.esc(p.tipologia || 'Sin tipología')}</span>
+        <div class="pd-gtxt"><b>${C.esc(p.nombre)}</b> <span class="chip">${C.esc(p.tipologia ? T(p.tipologia) : T('Sin tipología'))}</span>
           <div class="d">${C.esc(p.descripcion)}</div>
-          <small>${usosTxt(p.usos)}${p.ultimo_uso ? ' · último ' + C.fecha(p.ultimo_uso) : ' · aún sin usar'}</small></div>
-        <div class="pd-gacc"><button class="btn" data-ed="${p.id}">Editar</button><button class="btn" data-fu="${p.id}">Juntar con…</button><button class="btn btn-rojo" data-bo="${p.id}">Borrar</button></div>
+          <small>${usosTxt(p.usos)} · ${p.ultimo_uso ? T('último {f}', { f: C.fecha(p.ultimo_uso) }) : T('aún sin usar')}</small></div>
+        <div class="pd-gacc"><button class="btn" data-ed="${p.id}">${T('Editar')}</button><button class="btn" data-fu="${p.id}">${T('Juntar con…')}</button><button class="btn btn-rojo" data-bo="${p.id}">${T('Borrar')}</button></div>
       </div>
       <div class="pd-gextra"></div></li>`).join('')
-      : `<li class="pd-gitem">${predet.length ? 'No hay ninguno con ese texto.' : 'Aún no hay trabajos predeterminados. Pulsa «+ Nuevo» o guárdalos al crear un trabajo.'}</li>`;
+      : `<li class="pd-gitem">${predet.length ? T('No hay ninguno con ese texto.') : T('Aún no hay trabajos predeterminados. Pulsa «+ Nuevo» o guárdalos al crear un trabajo.')}</li>`;
     $('#pd-glista').querySelectorAll('[data-ed]').forEach((b) => { b.onclick = () => formulario(b.dataset.ed); });
     $('#pd-glista').querySelectorAll('[data-bo]').forEach((b) => { b.onclick = () => borrar(b.dataset.bo); });
     $('#pd-glista').querySelectorAll('[data-fu]').forEach((b) => { b.onclick = () => panelJuntar(b.dataset.fu); });
@@ -552,12 +579,12 @@ function gestionarPredet(volver) {
     errorModal('');
     const donde = p ? $(`#pd-i-${p.id} .pd-gextra`) : $('#pd-gform');
     donde.innerHTML = `<div class="pd-panel">
-      <div class="campo"><label for="pd-fn">Nombre en la lista</label><input id="pd-fn" maxlength="60" value="${p ? C.esc(p.nombre) : ''}"></div>
-      <div class="campo"><label for="pd-ft">Tipología</label><select id="pd-ft">${opciones(config.tipologias, p ? p.tipologia : '', '— Sin indicar —')}</select></div>
-      <div class="campo"><label for="pd-fd">Descripción</label><textarea id="pd-fd">${p ? C.esc(p.descripcion) : ''}</textarea></div>
+      <div class="campo"><label for="pd-fn">${T('Nombre en la lista')}</label><input id="pd-fn" maxlength="60" value="${p ? C.esc(p.nombre) : ''}"></div>
+      <div class="campo"><label for="pd-ft">${T('Tipología')}</label><select id="pd-ft">${opciones(config.tipologias, p ? p.tipologia : '', T('— Sin indicar —'), true)}</select></div>
+      <div class="campo"><label for="pd-fd">${T('Descripción')}</label><textarea id="pd-fd">${p ? C.esc(p.descripcion) : ''}</textarea></div>
       <div id="pd-fpar" class="pd-aviso oculto"></div>
-      <div class="botones"><button class="btn" id="pd-fc">Cancelar</button><button class="btn btn-primario" id="pd-fs">Guardar</button></div></div>`;
-    const revisar = () => pintarAviso($('#pd-fpar'), $('#pd-fs'), comp.comprobar(predet, $('#pd-fn').value, $('#pd-fd').value, p ? p.id : null), 'Guardar');
+      <div class="botones"><button class="btn" id="pd-fc">${T('Cancelar')}</button><button class="btn btn-primario" id="pd-fs">${T('Guardar')}</button></div></div>`;
+    const revisar = () => pintarAviso($('#pd-fpar'), $('#pd-fs'), comp.comprobar(predet, $('#pd-fn').value, $('#pd-fd').value, p ? p.id : null), T('Guardar'));
     $('#pd-fn').addEventListener('input', revisar);
     $('#pd-fd').addEventListener('input', revisar);
     $('#pd-fpar').addEventListener('click', (e) => {
@@ -566,7 +593,7 @@ function gestionarPredet(volver) {
       donde.innerHTML = '';
       const li = $(`#pd-i-${b.dataset.usar}`);
       if (li) { li.scrollIntoView({ block: 'nearest' }); li.classList.remove('pd-relleno'); void li.offsetWidth; li.classList.add('pd-relleno'); }
-      C.toast('No se ha creado otro: ese predeterminado ya existe.');
+      C.toast(T('No se ha creado otro: ese predeterminado ya existe.'));
     });
     $('#pd-fc').onclick = () => { donde.innerHTML = ''; };
     $('#pd-fs').onclick = async () => {
@@ -577,7 +604,7 @@ function gestionarPredet(volver) {
         await C.api(p ? 'PUT' : 'POST', p ? '/api/predeterminados/' + p.id : '/api/predeterminados', datos);
         limpiarPaneles();
         await cargarPredet();
-        C.toast(p ? 'Predeterminado guardado.' : `«${datos.nombre.trim()}» añadido a la lista.`);
+        C.toast(p ? T('Predeterminado guardado.') : T('«{n}» añadido a la lista.', { n: datos.nombre.trim() }));
       } catch (e) {
         errorModal(e.message);
         b.disabled = false;
@@ -589,12 +616,12 @@ function gestionarPredet(volver) {
   async function borrar(id) {
     const p = predPorId(id);
     if (!p) return;
-    if (!confirm(`¿Borrar «${p.nombre}»? Los trabajos que ya se crearon con él no cambian.`)) return;
+    if (!confirm(T('¿Borrar «{n}»? Los trabajos que ya se crearon con él no cambian.', { n: p.nombre }))) return;
     try {
       await C.api('DELETE', '/api/predeterminados/' + p.id);
       limpiarPaneles();
       await cargarPredet();
-      C.toast('Predeterminado borrado.');
+      C.toast(T('Predeterminado borrado.'));
     } catch (e) { errorModal(e.message); }
   }
   function panelJuntar(id) {
@@ -602,13 +629,13 @@ function gestionarPredet(volver) {
     limpiarPaneles();
     errorModal('');
     const otros = predet.filter((x) => x.id !== p.id);
-    if (!otros.length) return errorModal('No hay otro predeterminado con el que juntarlo.');
+    if (!otros.length) return errorModal(T('No hay otro predeterminado con el que juntarlo.'));
     const donde = $(`#pd-i-${p.id} .pd-gextra`);
     donde.innerHTML = `<div class="pd-panel">
-      <div class="campo"><label for="pd-jo">Juntar «${C.esc(p.nombre)}» con</label><select id="pd-jo">${otros.map((x) => `<option value="${x.id}">${C.esc(x.nombre)}</option>`).join('')}</select></div>
-      <div class="pd-radios"><label><input type="radio" name="pd-jq" value="este" checked> Se queda «${C.esc(p.nombre)}»</label><label><input type="radio" name="pd-jq" value="otro"> Se queda el que elijas arriba</label></div>
-      <p>El otro se borra y sus usos se suman al que se queda.</p>
-      <div class="botones"><button class="btn" id="pd-jc">Cancelar</button><button class="btn btn-primario" id="pd-js">Juntar</button></div></div>`;
+      <div class="campo"><label for="pd-jo">${T('Juntar «{n}» con', { n: C.esc(p.nombre) })}</label><select id="pd-jo">${otros.map((x) => `<option value="${x.id}">${C.esc(x.nombre)}</option>`).join('')}</select></div>
+      <div class="pd-radios"><label><input type="radio" name="pd-jq" value="este" checked> ${T('Se queda «{n}»', { n: C.esc(p.nombre) })}</label><label><input type="radio" name="pd-jq" value="otro"> ${T('Se queda el que elijas arriba')}</label></div>
+      <p>${T('El otro se borra y sus usos se suman al que se queda.')}</p>
+      <div class="botones"><button class="btn" id="pd-jc">${T('Cancelar')}</button><button class="btn btn-primario" id="pd-js">${T('Juntar')}</button></div></div>`;
     $('#pd-jc').onclick = () => { donde.innerHTML = ''; };
     $('#pd-js').onclick = () => {
       const otro = $('#pd-jo').value;
@@ -619,12 +646,12 @@ function gestionarPredet(volver) {
   async function juntar(queda, sale) {
     const a = predPorId(queda), b = predPorId(sale);
     if (!a || !b) return;
-    if (!confirm(`Se queda «${a.nombre}» y se borra «${b.nombre}». Sus ${usosTxt(b.usos)} pasan a «${a.nombre}». ¿Juntar?`)) return;
+    if (!confirm(T('Se queda «{a}» y se borra «{b}». Sus {u} pasan a «{a}». ¿Juntar?', { a: a.nombre, b: b.nombre, u: usosTxt(b.usos) }))) return;
     try {
       await C.api('POST', `/api/predeterminados/${a.id}/juntar`, { con: b.id });
       limpiarPaneles();
       await cargarPredet();
-      C.toast(`Juntados en «${a.nombre}».`);
+      C.toast(T('Juntados en «{n}».', { n: a.nombre }));
     } catch (e) { errorModal(e.message); }
   }
 }
@@ -633,34 +660,34 @@ function abrirEditar(id) {
   const t = trabajos.find((x) => x.id === id);
   if (!t) return;
   abrirModal(`
-    <h2>Trabajo #${t.id} <span class="${C.claseEstado(t.estado)}" style="font-size:14px;vertical-align:middle">${C.esc(t.estado)}</span></h2>
+    <h2>${T('Trabajo #{id}', { id: t.id })} <span class="${C.claseEstado(t.estado)}" style="font-size:14px;vertical-align:middle">${C.esc(T(t.estado))}</span></h2>
     <div class="info-tiempos">
-      Creado: ${C.fechaHora(t.creado_en)} por ${C.esc(t.creado_por || '')}
-      ${t.aceptado_en ? `<br>Aceptado: ${C.fechaHora(t.aceptado_en)}` : ''}
-      ${t.hora_inicio ? `<br>Inicio: ${C.fechaHora(t.hora_inicio)}` : ''}
-      ${t.hora_fin ? `<br>Fin: ${C.fechaHora(t.hora_fin)}` : ''}
-      ${t.pausado_en ? `<br>En pausa desde: ${C.fechaHora(t.pausado_en)}` : ''}
-      ${t.hora_inicio ? `<br><b>Tiempo trabajado: ${C.textoMin(C.tiempos(t).trabajo)}</b>${t.pausas ? ` (sin contar ${t.pausas === 1 ? '1 pausa' : t.pausas + ' pausas'} de ${C.textoMin(C.tiempos(t).pausa)} en total)` : ''}` : ''}
+      ${T('Creado: {f} por {q}', { f: C.fechaHora(t.creado_en), q: C.esc(t.creado_por || '') })}
+      ${t.aceptado_en ? `<br>${T('Aceptado:')} ${C.fechaHora(t.aceptado_en)}` : ''}
+      ${t.hora_inicio ? `<br>${T('Inicio:')} ${C.fechaHora(t.hora_inicio)}` : ''}
+      ${t.hora_fin ? `<br>${T('Fin:')} ${C.fechaHora(t.hora_fin)}` : ''}
+      ${t.pausado_en ? `<br>${T('En pausa desde:')} ${C.fechaHora(t.pausado_en)}` : ''}
+      ${t.hora_inicio ? `<br><b>${T('Tiempo trabajado:')} ${C.textoMin(C.tiempos(t).trabajo)}</b>${t.pausas ? ' ' + T('(sin contar {p} de {m} en total)', { p: t.pausas === 1 ? T('1 pausa') : T('{n} pausas', { n: t.pausas }), m: C.textoMin(C.tiempos(t).pausa) }) : ''}` : ''}
     </div>
     <div id="m-error" class="error oculto"></div>
-    <div class="campo"><label for="m-ubic">Ubicación</label><input id="m-ubic" value="${C.esc(t.ubicacion)}" maxlength="200"></div>
-    <div class="campo"><label for="m-desc">Descripción</label><textarea id="m-desc">${C.esc(t.descripcion)}</textarea></div>
+    <div class="campo"><label for="m-ubic">${T('Ubicación')}</label><input id="m-ubic" value="${C.esc(t.ubicacion)}" maxlength="200"></div>
+    <div class="campo"><label for="m-desc">${T('Descripción')}</label><textarea id="m-desc">${C.esc(t.descripcion)}</textarea></div>
     <div class="dos">
-      <div class="campo"><label for="m-tipo">Tipología</label><select id="m-tipo">${opciones(config.tipologias, t.tipologia, '— Sin indicar —')}</select></div>
-      <div class="campo"><label for="m-turno">Turno</label><select id="m-turno">${opciones(config.turnos, t.turno, '—')}</select></div>
-      <div class="campo"><label for="m-estado">Estado</label><select id="m-estado">${opciones(config.estados, t.estado)}</select></div>
-      <div class="campo"><label for="m-tec">Técnico</label><select id="m-tec">${opciones(conActual(config.tecnicos, t.tecnico), t.tecnico, '— Sin asignar —')}</select></div>
-      <div class="campo"><label for="m-tec2">Compañero (si lo hicieron dos)</label><select id="m-tec2">${opciones(conActual(config.tecnicos, t.tecnico2), t.tecnico2, '— Ninguno —')}</select></div>
+      <div class="campo"><label for="m-tipo">${T('Tipología')}</label><select id="m-tipo">${opciones(config.tipologias, t.tipologia, T('— Sin indicar —'), true)}</select></div>
+      <div class="campo"><label for="m-turno">${T('Turno')}</label><select id="m-turno">${opciones(config.turnos, t.turno, '—', true)}</select></div>
+      <div class="campo"><label for="m-estado">${T('Estado')}</label><select id="m-estado">${opciones(config.estados, t.estado, undefined, true)}</select></div>
+      <div class="campo"><label for="m-tec">${T('Técnico')}</label><select id="m-tec">${opciones(conActual(config.tecnicos, t.tecnico), t.tecnico, T('— Sin asignar —'))}</select></div>
+      <div class="campo"><label for="m-tec2">${T('Compañero (si lo hicieron dos)')}</label><select id="m-tec2">${opciones(conActual(config.tecnicos, t.tecnico2), t.tecnico2, T('— Ninguno —'))}</select></div>
     </div>
-    <div class="campo"><label for="m-obs">Observaciones</label><textarea id="m-obs" style="min-height:60px">${C.esc(t.observaciones || '')}</textarea></div>
+    <div class="campo"><label for="m-obs">${T('Observaciones')}</label><textarea id="m-obs" style="min-height:60px">${C.esc(t.observaciones || '')}</textarea></div>
     <div class="botones">
-      <button class="btn btn-rojo" id="m-borrar" style="margin-right:auto">Borrar</button>
-      <button class="btn" id="m-cancelar">Cancelar</button>
-      <button class="btn btn-primario" id="m-guardar">Guardar</button>
+      <button class="btn btn-rojo" id="m-borrar" style="margin-right:auto">${T('Borrar')}</button>
+      <button class="btn" id="m-cancelar">${T('Cancelar')}</button>
+      <button class="btn btn-primario" id="m-guardar">${T('Guardar')}</button>
     </div>`);
   $('#m-cancelar').onclick = cerrarModal;
   $('#m-borrar').onclick = async () => {
-    if (!confirm(`¿Borrar definitivamente el trabajo #${t.id}?`)) return;
+    if (!confirm(T('¿Borrar definitivamente el trabajo #{id}?', { id: t.id }))) return;
     try { await C.api('DELETE', '/api/trabajos/' + t.id); cerrarModal(); cargar(); } catch (e) { C.toast(e.message); }
   };
   $('#m-guardar').onclick = async () => {
@@ -670,7 +697,7 @@ function abrirEditar(id) {
       tecnico2: $('#m-tec2').value, observaciones: $('#m-obs').value,
     };
     if (cambios.estado === 'Pendiente' && t.estado !== 'Pendiente' &&
-        !confirm('Al volver a «Pendiente» se quita el técnico y las horas, y se vuelve a avisar a todos. ¿Seguir?')) return;
+        !confirm(T('Al volver a «Pendiente» se quita el técnico y las horas, y se vuelve a avisar a todos. ¿Seguir?'))) return;
     try {
       await C.api('PUT', '/api/trabajos/' + t.id, cambios);
       cerrarModal();
@@ -681,5 +708,23 @@ function abrirEditar(id) {
     }
   };
 }
+
+// ------------------------------------------------------------ Idioma (español / portugués)
+function pintarBotonesIdioma() {
+  document.querySelectorAll('[data-idioma]').forEach((b) => b.classList.toggle('activa', b.dataset.idioma === Idioma.actual));
+}
+document.querySelectorAll('[data-idioma]').forEach((b) => b.addEventListener('click', () => Idioma.cambiar(b.dataset.idioma)));
+Idioma.alCambiar(() => {
+  pintarBotonesIdioma();
+  if (!config) return;
+  pintarTitulo();
+  pintarQuien();
+  pintarConexion();
+  pintarConectados(ultimosConectados);
+  cerrarModal();
+  if (!$('#v-main').classList.contains('oculto')) pintar();
+});
+Idioma.aplicar();
+pintarBotonesIdioma();
 
 iniciar();

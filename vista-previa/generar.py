@@ -24,6 +24,9 @@ estilos = rd(f'{PUB}/estilos.css')
 ayudas = rd(f'{D}/ayudas.js')
 servidor = rd(f'{D}/servidor-demo.js')
 parecidos = rd(f'{PUB}/parecidos.js')
+idioma = sub(rd(f'{PUB}/idioma.js'), 'localStorage', 'Almacen')
+def con_idioma(defecto=None):  # idioma.js (con el idioma por defecto de la vista previa)
+    return (f"<script>window.IDIOMA_DEFECTO = '{defecto}';</script>\n" if defecto else '') + f'<script>{guard(idioma)}</script>'
 def guard(js):  # cierra </script> accidental
     assert '</script' not in js
     return js
@@ -64,7 +67,7 @@ web = f'''<!DOCTYPE html>
 </style>
 </head>
 <body>
-<div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. PIN de Joaquín: <b>1234</b></div>
+<div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. PIN de Joaquín (administrador): <b>4321</b> · Governancia y Recepción: <b>1234</b></div>
 {body(resp_html)}
 <button id="demo-abrir" class="demo-flot">Simular técnicos</button>
 <aside id="demo-panel" class="demo-panel oculto" aria-label="Simular técnicos">
@@ -84,9 +87,10 @@ web = f'''<!DOCTYPE html>
   <div class="botones"><button class="btn" id="demo-csv-cerrar">Cerrar</button><button class="btn btn-primario" id="demo-copiar">Copiar</button></div>
 </div></div>
 <script>{guard(ayudas)}</script>
+{con_idioma()}
 <script>{guard(parecidos)}</script>
 <script>{guard(servidor)}
-window.Demo = crearServidorDemo('demo_partes_datos_web');
+window.Demo = crearServidorDemo('demo_partes_web_v4');
 const fetchOriginal = window.fetch;
 window.fetch = (u, i) => (String(u).startsWith('/api/') ? Demo.fetch(u, i) : fetchOriginal(u, i));
 window.WebSocket = Demo.WS;
@@ -122,7 +126,10 @@ window.AndroidApp = {
   pedirExcluirBateria: function () { P.Movil.pedirBateria(); },
   quitarAviso: function (id) { P.Movil.quitar(id); },
   cambiarServidor: function () { Dialogo.aviso('En la app real aquí se cambia la dirección del servidor (ahora 192.168.0.50:8085).'); },
-  version: function () { return '1.2'; }
+  cambiarIdioma: function (id) { if (P.Movil.cambiarIdioma) P.Movil.cambiarIdioma(id); },
+  actualizacionesPermitidas: function () { return P.Movil.instalarPermitido; },
+  pedirPermisoActualizar: function () { P.Movil.pedirActualizar(); },
+  version: function () { return '1.3'; }
 };
 '''
 movil = f'''<!DOCTYPE html>
@@ -140,6 +147,7 @@ movil = f'''<!DOCTYPE html>
 {body(app_html)}
 <script>{guard(ayudas)}</script>
 <script>{guard(puente)}</script>
+{con_idioma('pt')}
 <script>{guard(comun('demo_partes_tec'))}</script>
 <script>{guard(app_js)}</script>
 </body>
@@ -160,6 +168,7 @@ escena = f'''<!DOCTYPE html>
 <body>
 {rd(f'{D}/escena.html')}
 <script>{guard(ayudas)}</script>
+{con_idioma('pt')}
 <script>{guard(servidor)}</script>
 <script>{guard(comun('demo_partes_escena'))}</script>
 <script>{guard(rd(f'{D}/escena.js'))}</script>

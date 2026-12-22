@@ -21,16 +21,17 @@ async function iniciar() {
   try {
     config = await C.api('GET', '/api/config');
   } catch (e) {
-    document.body.innerHTML = `<div class="login"><h1>Sin conexión</h1><p>${C.esc(e.message)}</p>
-      <button class="btn btn-primario btn-grande" onclick="location.reload()">Reintentar</button></div>`;
+    document.body.innerHTML = `<div class="login"><h1>${T('Sin conexión')}</h1><p>${C.esc(e.message)}</p>
+      <button class="btn btn-primario btn-grande" onclick="location.reload()">${T('Reintentar')}</button></div>`;
     return;
   }
-  $('#login-sub').textContent = `${config.departamento} · ${config.nombreHotel}`;
+  $('#login-sub').textContent = `${T(config.departamento)} · ${config.nombreHotel}`;
   const sel = $('#login-nombre');
   for (const n of config.tecnicos) sel.insertAdjacentHTML('beforeend', `<option>${C.esc(n)}</option>`);
   if (nativo && nativo.cambiarServidor) {
-    $('#v-login .login').insertAdjacentHTML('beforeend', `<p style="font-size:13px;color:var(--gris)">Servidor: ${C.esc(location.host)}
-      · <a href="#" id="cambiar-servidor">cambiar</a></p>`);
+    $('#v-login .login').insertAdjacentHTML('beforeend', `<p style="font-size:13px;color:var(--gris)"><span data-t>Servidor:</span> ${C.esc(location.host)}
+      · <a href="#" id="cambiar-servidor" data-t>cambiar</a></p>`);
+    Idioma.aplicar();
     $('#cambiar-servidor').addEventListener('click', (e) => { e.preventDefault(); nativo.cambiarServidor(); });
   }
 
@@ -63,11 +64,11 @@ $('#login-entrar').addEventListener('click', async () => {
   const err = $('#login-error');
   err.classList.add('oculto');
   if (!nombre) {
-    err.textContent = 'Elige tu nombre de la lista';
+    err.textContent = T('Elige tu nombre de la lista');
     return err.classList.remove('oculto');
   }
   if (config.codigoTecnicos && !codigo) {
-    err.textContent = 'Escribe el código del hotel';
+    err.textContent = T('Escribe el código del hotel');
     return err.classList.remove('oculto');
   }
   try {
@@ -86,7 +87,8 @@ $('#login-entrar').addEventListener('click', async () => {
 
 $('#btn-salir').addEventListener('click', async () => {
   const s = C.sesion();
-  if (!confirm(`${s ? s.nombre + ', ¿' : '¿'}cerrar sesión? Dejarás de recibir avisos de trabajos nuevos.`)) return;
+  if (!confirm(s ? T('{n}, ¿cerrar sesión? Dejarás de recibir avisos de trabajos nuevos.', { n: s.nombre })
+    : T('¿Cerrar sesión? Dejarás de recibir avisos de trabajos nuevos.'))) return;
   try { await C.api('POST', '/api/logout'); } catch { /* da igual */ }
   C.guardarSesion(null);
   if (nativo) nativo.sesionCerrada();
@@ -96,17 +98,46 @@ $('#btn-salir').addEventListener('click', async () => {
   mostrar('v-login');
 });
 
+let enLinea = false;
+function pintarConexion() {
+  const el = $('#conexion');
+  el.classList.toggle('mal', !enLinea);
+  el.textContent = '● ' + (enLinea ? T('En línea') : T('Sin conexión'));
+}
+
+// Versión de la app Android que hay en el servidor, para avisar a quien tenga una más antigua
+let ultimaApp = null;
+async function mirarVersionApp() {
+  if (!window.AndroidApp) return;
+  try { ultimaApp = await C.api('GET', '/api/app'); } catch { return; }
+  pintarAvisosApp();
+}
+function appAntigua() {
+  if (!ultimaApp || !ultimaApp.versionName || !window.AndroidApp || !nativo.version) return false;
+  const n = (v) => String(v).split('.').map(Number);
+  const a = n(nativo.version()), b = n(ultimaApp.versionName);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+  return false;
+}
+// La app 1.2 no sabe descargar archivos y solo abre en el navegador las direcciones que no son la del
+// servidor. Escribiendo la IP como un solo número (vale en cualquier navegador) la abre fuera.
+function paraNavegador(ruta) {
+  const m = location.hostname.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  const ip = m ? m.slice(1).reduce((t, x) => t * 256 + Number(x), 0) : location.hostname;
+  return `http://${ip}${location.port ? ':' + location.port : ''}${ruta}`;
+}
+
 function entrar(s) {
   mostrar('v-main');
+  mirarVersionApp();
   if (nativo) {
     try { nativo.sesionIniciada(s.token, s.nombre); } catch { /* */ }
   }
   pintarAvisosApp();
   if (!rt) {
     rt = C.tiempoReal(alMensaje, (ok) => {
-      const el = $('#conexion');
-      el.classList.toggle('mal', !ok);
-      el.textContent = ok ? '● En línea' : '● Sin conexión';
+      enLinea = ok;
+      pintarConexion();
       if (ok) cargar();
     });
   }
@@ -121,22 +152,33 @@ function pintarAvisosApp() {
   const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const enPantallaInicio = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   if (!nativo && esIOS) {
-    html = `<div class="aviso"><b>Versión web.</b> Los trabajos nuevos aparecen solos mientras tengas esta pantalla abierta,
-      pero <b>no llegan avisos con el iPhone bloqueado</b>: ábrela de vez en cuando para mirar.
-      ${enPantallaInicio ? '' : '<br>Para tenerla como una app: pulsa <b>Compartir</b> (el cuadrado con la flecha) y luego <b>«Añadir a pantalla de inicio»</b>.'}</div>`;
+    html = `<div class="aviso">${T('<b>Versión web.</b> Los trabajos nuevos aparecen solos mientras tengas esta pantalla abierta, pero <b>no llegan avisos con el iPhone bloqueado</b>: ábrela de vez en cuando para mirar.')}
+      ${enPantallaInicio ? '' : '<br>' + T('Para tenerla como una app: pulsa <b>Compartir</b> (el cuadrado con la flecha) y luego <b>«Añadir a pantalla de inicio»</b>.')}</div>`;
   } else if (!nativo) {
-    html = `<div class="aviso"><b>Estás usando el navegador.</b> Aquí solo verás los trabajos mientras tengas esta página abierta.
-      Para recibir avisos con el móvil bloqueado, instala la app Android.
-      <br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="/descargar/">Descargar la app</a></div>`;
+    html = `<div class="aviso">${T('<b>Estás usando el navegador.</b> Aquí solo verás los trabajos mientras tengas esta página abierta. Para recibir avisos con el móvil bloqueado, instala la app Android.')}
+      <br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="/descargar/">${T('Descargar la app')}</a></div>`;
   } else {
     try {
+      if (appAntigua()) {
+        // Desde la 1.3 se instala sola; en las anteriores hay que descargarla una vez
+        html += nativo.actualizacionesPermitidas
+          ? (nativo.actualizacionesPermitidas() ? `<div class="aviso">${T('<b>Hay una versión nueva de la app.</b> Se instalará sola al salir de la app. Si el móvil pregunta, pulsa «Actualizar».')}</div>` : '')
+          : `<div class="aviso">${T('<b>Hay una versión nueva de la app.</b> Descárgala, abre el archivo y pulsa «Actualizar». No hace falta desinstalar nada, y las siguientes se instalarán solas.')}
+            <br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="${C.esc(paraNavegador('/descargar/'))}">${T('Descargar la versión nueva')}</a>
+            <br><small>${T('Si la página no carga, apaga un momento los datos móviles.')}</small></div>`;
+      }
       if (!nativo.notificacionesPermitidas()) {
-        html += `<div class="aviso"><b>Las notificaciones están desactivadas.</b> Sin ellas no te llegarán los trabajos nuevos.
-          <br><button class="btn" data-n="notif">Activar notificaciones</button></div>`;
+        html += `<div class="aviso">${T('<b>Las notificaciones están desactivadas.</b> Sin ellas no te llegarán los trabajos nuevos.')}
+          <br><button class="btn" data-n="notif">${T('Activar notificaciones')}</button></div>`;
       }
       if (nativo.bateriaOptimizada()) {
-        html += `<div class="aviso"><b>Ahorro de batería activo para esta app.</b> Puede cortar los avisos con el móvil bloqueado.
-          <br><button class="btn" data-n="bateria">Permitir avisos siempre</button></div>`;
+        html += `<div class="aviso">${T('<b>Ahorro de batería activo para esta app.</b> Puede cortar los avisos con el móvil bloqueado.')}
+          <br><button class="btn" data-n="bateria">${T('Permitir avisos siempre')}</button></div>`;
+      }
+      // Desde la versión 1.3 la app se actualiza sola, pero Android pide permiso una vez
+      if (nativo.actualizacionesPermitidas && !nativo.actualizacionesPermitidas()) {
+        html += `<div class="aviso">${T('<b>Actualizaciones automáticas desactivadas.</b> Dale permiso a la app para instalar sus actualizaciones y no tendrás que volver a descargarla.')}
+          <br><button class="btn" data-n="actualizar">${T('Permitir actualizaciones')}</button></div>`;
       }
     } catch { /* versión antigua de la app */ }
   }
@@ -145,6 +187,7 @@ function pintarAvisosApp() {
     b.addEventListener('click', () => {
       if (b.dataset.n === 'notif') nativo.pedirPermisoNotificaciones();
       if (b.dataset.n === 'bateria') nativo.pedirExcluirBateria();
+      if (b.dataset.n === 'actualizar') nativo.pedirPermisoActualizar();
     })
   );
 }
@@ -180,16 +223,16 @@ function sesionCaducada() {
   if (nativo) nativo.sesionCerrada();
   if (rt) rt.cerrar();
   rt = null;
-  alert('Tu sesión ha caducado. Vuelve a entrar.');
+  alert(T('Tu sesión ha caducado. Vuelve a entrar.'));
   mostrar('v-login');
 }
 
 function alMensaje(msg) {
   if (msg.tipo === 'sesion_invalida' || msg.tipo === 'sesion_cerrada') return sesionCaducada();
   if (msg.tipo === 'nuevo' || msg.tipo === 'actualizado' || msg.tipo === 'eliminado') {
-    if (msg.tipo === 'nuevo' && !nativo) C.toast(`Nuevo trabajo: ${msg.trabajo.ubicacion}`);
+    if (msg.tipo === 'nuevo' && !nativo) C.toast(T('Nuevo trabajo: {u}', { u: msg.trabajo.ubicacion }));
     if (msg.tipo === 'actualizado' && detalleId === msg.trabajo.id && msg.trabajo.tecnico !== C.sesion().nombre && msg.trabajo.estado === 'Aprobado') {
-      C.toast(`Este trabajo lo ha cogido ${msg.trabajo.tecnico}`);
+      C.toast(T('Este trabajo lo ha cogido {t}', { t: msg.trabajo.tecnico }));
     }
     cargar();
   }
@@ -224,24 +267,24 @@ function tarjeta(t) {
   const est = t.estado.replace(/\s+/g, '-');
   const quien = t.tecnico ? `<span>👷 ${C.esc([t.tecnico, t.tecnico2].filter(Boolean).join(' + '))}</span>` : '';
   return `<div class="tarjeta b-${est}" data-id="${t.id}">
-    <div class="fila"><span class="ubic">${C.esc(t.ubicacion)}</span><span class="${C.claseEstado(t.estado)}">${C.esc(t.estado)}</span></div>
+    <div class="fila"><span class="ubic">${C.esc(t.ubicacion)}</span><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></div>
     <div class="desc">${C.esc(t.descripcion)}</div>
-    <div class="meta"><span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(t.tipologia)}</span>` : ''}${quien}${crono(t)}</div>
+    <div class="meta"><span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(T(t.tipologia))}</span>` : ''}${quien}${crono(t)}</div>
   </div>`;
 }
 
 function pintarLista() {
   const cont = $('#v-lista');
-  $('#titulo').textContent = pestana === 'pendientes' ? 'Trabajos pendientes' : 'Mis trabajos';
+  $('#titulo').textContent = pestana === 'pendientes' ? T('Trabajos pendientes') : T('Mis trabajos');
   let html = '';
   if (pestana === 'pendientes') {
-    html = pendientes.length ? pendientes.map(tarjeta).join('') : '<div class="vacio">No hay trabajos pendientes 👍<br>Te avisaremos cuando llegue uno nuevo.</div>';
+    html = pendientes.length ? pendientes.map(tarjeta).join('') : `<div class="vacio">${T('No hay trabajos pendientes 👍<br>Te avisaremos cuando llegue uno nuevo.')}</div>`;
   } else {
     const abiertos = mios.filter((t) => t.estado !== 'Completado');
     const hechos = mios.filter((t) => t.estado === 'Completado');
-    if (!mios.length) html = '<div class="vacio">Aún no tienes trabajos asignados.<br>Acepta uno desde «Trabajos».</div>';
-    if (abiertos.length) html += '<div class="seccion-titulo">Por hacer</div>' + abiertos.map(tarjeta).join('');
-    if (hechos.length) html += '<div class="seccion-titulo">Completados (últimos 7 días)</div>' + hechos.map(tarjeta).join('');
+    if (!mios.length) html = `<div class="vacio">${T('Aún no tienes trabajos asignados.<br>Acepta uno desde «Trabajos».')}</div>`;
+    if (abiertos.length) html += `<div class="seccion-titulo">${T('Por hacer')}</div>` + abiertos.map(tarjeta).join('');
+    if (hechos.length) html += `<div class="seccion-titulo">${T('Completados (últimos 7 días)')}</div>` + hechos.map(tarjeta).join('');
   }
   cont.innerHTML = html;
   cont.querySelectorAll('.tarjeta').forEach((el) => el.addEventListener('click', () => { location.hash = '#/trabajo/' + el.dataset.id; }));
@@ -260,51 +303,52 @@ async function pintarDetalle() {
   detalleT = t;
   const yo = C.sesion().nombre;
   const esMio = t.tecnico === yo;
-  $('#titulo').textContent = 'Trabajo #' + t.id;
-  const tecnico = t.tecnico ? [t.tecnico, t.tecnico2].filter(Boolean).join(' + ') : 'Sin asignar';
+  $('#titulo').textContent = T('Trabajo #{id}', { id: t.id });
+  const tecnico = t.tecnico ? [t.tecnico, t.tecnico2].filter(Boolean).join(' + ') : T('Sin asignar');
   let acciones = '';
   if (t.estado === 'Pendiente') {
-    acciones = `<button class="btn btn-primario btn-grande" data-estado="Aprobado">✋ Aceptar este trabajo</button>`;
+    acciones = `<button class="btn btn-primario btn-grande" data-estado="Aprobado">✋ ${T('Aceptar este trabajo')}</button>`;
   } else if (esMio && t.estado === 'Aprobado') {
-    acciones = `<button class="btn btn-azul btn-grande" data-estado="En progreso">▶ Empezar (En progreso)</button>
-      <button class="btn btn-rojo" data-estado="Pendiente">Devolver (no puedo hacerlo)</button>`;
+    acciones = `<button class="btn btn-azul btn-grande" data-estado="En progreso">▶ ${T('Empezar (En progreso)')}</button>
+      <button class="btn btn-rojo" data-estado="Pendiente">${T('Devolver (no puedo hacerlo)')}</button>`;
   } else if (esMio && t.estado === 'En progreso') {
-    acciones = `<div class="campo"><label for="obs">Observaciones (opcional)</label>
-      <textarea id="obs" placeholder="Material usado, incidencias…">${C.esc(t.observaciones || '')}</textarea></div>
-      <button class="btn btn-verde btn-grande" data-estado="Completado">✔ Marcar como completado</button>
-      <button class="btn btn-naranja" data-estado="En pausa">⏸️ Pausar (sale algo urgente)</button>
-      <p class="nota-pausa">Mientras está en pausa no cuenta el tiempo.</p>`;
+    acciones = `<div class="campo"><label for="obs">${T('Observaciones (opcional)')}</label>
+      <textarea id="obs" placeholder="${T('Material usado, incidencias…')}">${C.esc(t.observaciones || '')}</textarea></div>
+      <button class="btn btn-verde btn-grande" data-estado="Completado">✔ ${T('Marcar como completado')}</button>
+      <button class="btn btn-naranja" data-estado="En pausa">⏸️ ${T('Pausar (sale algo urgente)')}</button>
+      <p class="nota-pausa">${T('Mientras está en pausa no cuenta el tiempo.')}</p>`;
   } else if (esMio && t.estado === 'En pausa') {
-    acciones = `<button class="btn btn-azul btn-grande" data-estado="En progreso">▶ Reanudar el trabajo</button>
-      <p class="nota-pausa">En pausa desde las ${C.hora(t.pausado_en)}. El tiempo no cuenta hasta que lo reanudes.</p>`;
+    acciones = `<button class="btn btn-azul btn-grande" data-estado="En progreso">▶ ${T('Reanudar el trabajo')}</button>
+      <p class="nota-pausa">${T('En pausa desde las {h}. El tiempo no cuenta hasta que lo reanudes.', { h: C.hora(t.pausado_en) })}</p>`;
   } else if (!esMio && t.estado !== 'Completado') {
-    acciones = `<div class="vacio" style="padding:8px">Este trabajo lo tiene ${C.esc(t.tecnico)}.</div>`;
+    acciones = `<div class="vacio" style="padding:8px">${T('Este trabajo lo tiene {t}.', { t: C.esc(t.tecnico) })}</div>`;
   }
+  const turno = t.turno ? T(' · turno de {t}', { t: C.esc(T(t.turno)) }) : '';
   const datos = [
     ['Ubicación', `<div class="val grande">${C.esc(t.ubicacion)}</div>`],
-    ['Fecha', `<div class="val">${C.fecha(t.fecha)} · creado a las ${C.hora(t.creado_en)}${t.turno ? ' · turno de ' + C.esc(t.turno) : ''}</div>`],
+    ['Fecha', `<div class="val">${T('{f} · creado a las {h}', { f: C.fecha(t.fecha), h: C.hora(t.creado_en) })}${turno}</div>`],
     ['Técnico', `<div class="val">${C.esc(tecnico)}</div>`],
-    ['Estado', `<div class="val"><span class="${C.claseEstado(t.estado)}">${C.esc(t.estado)}</span></div>`],
+    ['Estado', `<div class="val"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></div>`],
     ['Descripción', `<div class="val">${C.esc(t.descripcion)}</div>`],
   ];
-  if (t.tipologia) datos.push(['Tipología', `<div class="val">${C.esc(t.tipologia)}</div>`]);
+  if (t.tipologia) datos.push(['Tipología', `<div class="val">${C.esc(T(t.tipologia))}</div>`]);
   if (t.hora_inicio) datos.push(['Hora inicio', `<div class="val">${C.fechaHora(t.hora_inicio)}</div>`]);
   if (t.hora_fin) datos.push(['Hora final', `<div class="val">${C.fechaHora(t.hora_fin)}</div>`]);
   if (t.hora_inicio) {
     const { pausa } = C.tiempos(t);
-    const pausas = t.pausas ? ` · ${t.pausas === 1 ? '1 pausa' : t.pausas + ' pausas'} (${C.textoMin(pausa)})` : '';
+    const pausas = t.pausas ? ` · ${t.pausas === 1 ? T('1 pausa') : T('{n} pausas', { n: t.pausas })} (${C.textoMin(pausa)})` : '';
     datos.push(['Tiempo trabajado', `<div class="val"><b data-crono="${t.id}">${textoCrono(t)}</b>${pausas}</div>`]);
   }
   if (t.observaciones && !(esMio && t.estado === 'En progreso')) datos.push(['Observaciones', `<div class="val">${C.esc(t.observaciones)}</div>`]);
 
-  cont.innerHTML = `<div class="bloque">${datos.map(([e, v]) => `<div class="dato"><div class="etq">${e}</div>${v}</div>`).join('')}</div>
+  cont.innerHTML = `<div class="bloque">${datos.map(([e, v]) => `<div class="dato"><div class="etq">${T(e)}</div>${v}</div>`).join('')}</div>
     <div id="det-error" class="error oculto"></div>
     <div class="acciones">${acciones}</div>`;
   cont.querySelectorAll('[data-estado]').forEach((b) => b.addEventListener('click', () => cambiarEstado(t, b.dataset.estado, b)));
 }
 
 async function cambiarEstado(t, estado, boton) {
-  if (estado === 'Pendiente' && !confirm('¿Devolver el trabajo? Volverá a avisarse a todos los técnicos.')) return;
+  if (estado === 'Pendiente' && !confirm(T('¿Devolver el trabajo? Volverá a avisarse a todos los técnicos.'))) return;
   const cuerpo = { estado };
   const obs = $('#obs');
   if (estado === 'Completado' && obs) cuerpo.observaciones = obs.value;
@@ -314,10 +358,10 @@ async function cambiarEstado(t, estado, boton) {
     if (nativo) try { nativo.quitarAviso(t.id); } catch { /* */ }
     const textos = { Aprobado: 'Trabajo aceptado. Lo tienes en «Mis trabajos».', 'En progreso': 'Trabajo empezado. Hora de inicio guardada.',
       'En pausa': 'Trabajo en pausa. El tiempo no cuenta hasta que lo reanudes.', Completado: 'Trabajo completado. ¡Gracias!', Pendiente: 'Trabajo devuelto.' };
-    let txt = estado === 'En progreso' && t.estado === 'En pausa' ? 'Trabajo reanudado.' : textos[estado];
+    let txt = T(estado === 'En progreso' && t.estado === 'En pausa' ? 'Trabajo reanudado.' : textos[estado]);
     // Si tenía otro trabajo en progreso, el servidor lo ha puesto en pausa
     const pausados = ((r && r.pausados) || []).map((id) => mios.find((x) => x.id === id)).filter(Boolean);
-    if (pausados.length) txt += ` «${pausados.map((x) => x.ubicacion).join('», «')}» queda en pausa.`;
+    if (pausados.length) txt += ' ' + T('«{u}» queda en pausa.', { u: pausados.map((x) => x.ubicacion).join('», «') });
     C.toast(txt, pausados.length ? 6000 : 3500);
     if (estado === 'Aprobado') pestana = 'mios';
     if (estado === 'Completado' || estado === 'Pendiente') { location.hash = ''; }
@@ -353,11 +397,33 @@ function router() {
   $('#btn-volver').classList.toggle('oculto', !detalleId);
   window.scrollTo(0, 0);
   if (detalleId) {
-    $('#v-detalle').innerHTML = '<div class="vacio">Cargando…</div>';
+    $('#v-detalle').innerHTML = `<div class="vacio">${T('Cargando…')}</div>`;
     pintarDetalle();
   } else pintarLista();
 }
 window.addEventListener('hashchange', () => { if (C.sesion()) router(); });
+
+// ------------------------------------------------------------ Idioma (español / portugués)
+function avisarIdiomaNativo() {
+  if (nativo && nativo.cambiarIdioma) try { nativo.cambiarIdioma(Idioma.actual); } catch { /* app antigua */ }
+}
+function pintarBotonesIdioma() {
+  const otro = Idioma.actual === 'pt' ? 'es' : 'pt';
+  $('#btn-idioma').textContent = otro.toUpperCase();
+  $('#btn-idioma').title = otro === 'pt' ? 'Mudar para português' : 'Cambiar a español';
+  document.querySelectorAll('[data-idioma]').forEach((b) => b.classList.toggle('activa', b.dataset.idioma === Idioma.actual));
+}
+$('#btn-idioma').addEventListener('click', () => Idioma.cambiar(Idioma.actual === 'pt' ? 'es' : 'pt'));
+document.querySelectorAll('[data-idioma]').forEach((b) => b.addEventListener('click', () => Idioma.cambiar(b.dataset.idioma)));
+Idioma.alCambiar(() => {
+  pintarBotonesIdioma();
+  avisarIdiomaNativo();
+  if (config) $('#login-sub').textContent = `${T(config.departamento)} · ${config.nombreHotel}`;
+  if (!$('#v-main').classList.contains('oculto')) { pintarConexion(); pintarAvisosApp(); router(); }
+});
+Idioma.aplicar();
+pintarBotonesIdioma();
+avisarIdiomaNativo();
 
 // La app nativa usa esto para saber si puede manejar el botón "atrás"
 window.puedeVolver = () => !!detalleId;

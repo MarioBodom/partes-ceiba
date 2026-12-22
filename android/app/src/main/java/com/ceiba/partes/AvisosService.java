@@ -1,6 +1,7 @@
 package com.ceiba.partes;
 
 import android.app.AlarmManager;
+import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
@@ -60,7 +61,7 @@ public class AvisosService extends Service {
             });
         }
     };
-    private String ultimoTexto = "";
+    private String ultimoTexto = "";   // en español: se traduce al mostrarlo
 
     // ------------------------------------------------------------------ Arranque/parada
     static void iniciar(Context c) {
@@ -134,20 +135,25 @@ public class AvisosService extends Service {
     @Override
     public IBinder onBind(Intent intent) { return null; }
 
+    // También se llama al cambiar de idioma (AvisosService.iniciar), para repintar la notificación fija
     private void ponerEnPrimerPlano(String texto) {
         ultimoTexto = texto;
-        String titulo = "Avisos de trabajos · " + Prefs.nombre(this);
+        Notification n = Notifs.estado(this, tituloEstado(), Textos.t(this, texto));
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(Notifs.ID_ESTADO, Notifs.estado(this, titulo, texto), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            startForeground(Notifs.ID_ESTADO, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
-            startForeground(Notifs.ID_ESTADO, Notifs.estado(this, titulo, texto));
+            startForeground(Notifs.ID_ESTADO, n);
         }
+    }
+
+    private String tituloEstado() {
+        return Textos.t(this, "Avisos de trabajos · {n}", "n", Prefs.nombre(this));
     }
 
     private void estado(String texto) {
         if (texto.equals(ultimoTexto) || parando) return;
         ultimoTexto = texto;
-        Notifs.nm(this).notify(Notifs.ID_ESTADO, Notifs.estado(this, "Avisos de trabajos · " + Prefs.nombre(this), texto));
+        Notifs.nm(this).notify(Notifs.ID_ESTADO, Notifs.estado(this, tituloEstado(), Textos.t(this, texto)));
     }
 
     // ------------------------------------------------------------------ Conexión
