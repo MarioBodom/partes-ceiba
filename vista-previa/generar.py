@@ -26,6 +26,7 @@ ayudas = rd(f'{D}/ayudas.js')
 servidor = rd(f'{D}/servidor-demo.js')
 parecidos = rd(f'{PUB}/parecidos.js')
 idioma = sub(rd(f'{PUB}/idioma.js'), 'localStorage', 'Almacen')
+tema = sub(rd(f'{PUB}/tema.js'), 'localStorage', 'Almacen')
 def con_idioma(defecto=None):  # idioma.js (con el idioma por defecto de la vista previa)
     return (f"<script>window.IDIOMA_DEFECTO = '{defecto}';</script>\n" if defecto else '') + f'<script>{guard(idioma)}</script>'
 def guard(js):  # cierra </script> accidental
@@ -49,7 +50,7 @@ web = f'''<!DOCTYPE html>
 {style(resp_html)}
 .demo-barra {{ background: #f2b632; color: #2b2100; font-size: 14px; padding: 8px 16px; text-align: center; }}
 .demo-flot {{ position: fixed; right: 18px; bottom: 18px; z-index: 40; background: #1d2430; color: #fff; border: 0; border-radius: 999px; padding: 14px 20px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer; }}
-.demo-panel {{ position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 100%); background: #fff; color: #1d2430; z-index: 60; box-shadow: -8px 0 30px rgba(0,0,0,.2); padding: 16px; overflow: auto; }}
+.demo-panel {{ position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 100%); background: var(--superficie); color: var(--texto); z-index: 60; box-shadow: -8px 0 30px rgba(0,0,0,.2); padding: 16px; overflow: auto; }}
 .demo-cab {{ display: flex; justify-content: space-between; align-items: center; font-size: 18px; }}
 .demo-cab button {{ background: none; border: 0; font-size: 20px; cursor: pointer; width: 44px; height: 44px; }}
 .demo-panel h3 {{ font-size: 13px; text-transform: uppercase; color: var(--gris); margin: 18px 0 8px; }}
@@ -58,7 +59,7 @@ web = f'''<!DOCTYPE html>
 .demo-tec input {{ width: 18px; height: 18px; }}
 .demo-fila {{ border-top: 1px solid var(--borde); padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }}
 .demo-acc {{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }}
-.demo-acc select {{ padding: 8px; border: 1px solid var(--borde); border-radius: 8px; }}
+.demo-acc select {{ padding: 8px; border: 1px solid var(--borde); border-radius: 8px; background: var(--campo); }}
 .demo-acc .btn {{ padding: 8px 12px; }}
 #demo-reset {{ margin-top: 18px; width: 100%; }}
 .demo-tabla {{ overflow: auto; max-height: 55vh; margin-bottom: 12px; }}
@@ -66,6 +67,8 @@ web = f'''<!DOCTYPE html>
 .demo-tabla th, .demo-tabla td {{ padding: 6px; white-space: nowrap; }}
 @media (max-width: 700px) {{ table {{ font-size: 13px; }} th, td {{ padding: 7px 6px; }} .contenedor {{ padding: 10px; overflow-x: auto; }} }}
 </style>
+<script>{guard(ayudas)}</script>
+<script>{guard(tema)}</script>
 </head>
 <body>
 <div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. PIN de Joaquín (administrador): <b>4321</b> · Governancia y Recepción: <b>1234</b></div>
@@ -87,7 +90,6 @@ web = f'''<!DOCTYPE html>
   <div class="demo-tabla"></div>
   <div class="botones"><button class="btn" id="demo-csv-cerrar">Cerrar</button><button class="btn btn-primario" id="demo-copiar">Copiar</button></div>
 </div></div>
-<script>{guard(ayudas)}</script>
 {con_idioma()}
 <script>{guard(parecidos)}</script>
 <script>{guard(servidor)}
@@ -144,10 +146,11 @@ movil = f'''<!DOCTYPE html>
 {estilos}
 {style(app_html)}
 </style>
+<script>{guard(ayudas)}</script>
+<script>{guard(tema)}</script>
 </head>
 <body>
 {body(app_html)}
-<script>{guard(ayudas)}</script>
 <script>{guard(puente)}</script>
 {con_idioma('pt')}
 <script>{guard(comun('demo_partes_tec'))}</script>

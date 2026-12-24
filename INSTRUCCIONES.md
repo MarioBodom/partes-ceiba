@@ -70,6 +70,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 
 1. En el PC del responsable, abre el navegador y entra en `http://IP-DEL-SERVIDOR:8085/responsable/` (la dirección azul del paso 4). **Guárdala en favoritos.**
 2. Entra con su nombre y su PIN. El idioma se cambia con los botones **ES / PT**, al entrar o arriba.
+    Al lado, **🌙 Oscuro / ☀️ Claro** cambia los colores de la pantalla. Cada equipo recuerda el suyo.
     Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados.
 3. Qué puede hacer:
     - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
@@ -129,6 +130,7 @@ Algunas marcas cierran las apps en segundo plano aunque se haya permitido la bat
 9. **Al terminar el turno: Salir.** Con la sesión cerrada ya no llegan avisos (por ejemplo, en los días libres).
 
 El idioma se cambia con el botón **PT / ES** de arriba; también cambia el de los avisos del móvil.
+El botón **🌙 / ☀️** pasa de modo claro a oscuro y al revés. Está al entrar y arriba en las dos listas, y el móvil lo recuerda.
 
 Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos por hacer y los completados de los últimos 7 días). El técnico solo puede cambiar el estado; el resto de datos los corrige Joaquín.
 
