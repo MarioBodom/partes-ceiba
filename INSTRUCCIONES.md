@@ -66,10 +66,10 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 
 ---
 
-## 4. Responsables (Joaquín, Governancia, Recepción) — web en el PC
+## 4. Responsables (Joaquín y los departamentos) — web en el PC
 
 1. En el PC del responsable, abre el navegador y entra en `http://IP-DEL-SERVIDOR:8085/responsable/` (la dirección azul del paso 4). **Guárdala en favoritos.**
-2. Entra con su nombre y su PIN. El idioma se cambia con los botones **ES / PT**, al entrar o arriba.
+2. Entra con su nombre (Joaquín, Governancia, Recepción, Dirección, Lavandería, F&B o Cocina) y su PIN. El idioma se cambia con los botones **ES / PT**, al entrar o arriba.
     Al lado, **🌙 Oscuro / ☀️ Claro** cambia los colores de la pantalla. Cada equipo recuerda el suyo.
     Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados.
 3. Qué puede hacer:

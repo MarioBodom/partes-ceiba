@@ -71,7 +71,7 @@ web = f'''<!DOCTYPE html>
 <script>{guard(tema)}</script>
 </head>
 <body>
-<div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. PIN de Joaquín (administrador): <b>4321</b> · Governancia y Recepción: <b>1234</b></div>
+<div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. PIN de Joaquín (administrador): <b>4321</b> · Los demás responsables: <b>1234</b></div>
 {body(resp_html)}
 <button id="demo-abrir" class="demo-flot">Simular técnicos</button>
 <aside id="demo-panel" class="demo-panel oculto" aria-label="Simular técnicos">
