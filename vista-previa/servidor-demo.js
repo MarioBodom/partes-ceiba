@@ -13,7 +13,7 @@
     pinAdministrador: '4321',
     administradores: ['Joaquín'],
     codigoTecnicos: 'mant2026',
-    responsables: ['Joaquín', 'Governancia', 'Recepción'],
+    responsables: ['Joaquín', 'Governancia', 'Recepción', 'Dirección', 'Lavandería', 'F&B', 'Cocina'],
     tecnicos: ['Eusebio', 'Helder', 'Lionel', 'Maiuca', 'Nelson', 'Sana', 'Sene'],
     tipologias: ['Electricidad', 'Fontanería', 'Carpintería', 'Pintura', 'Albañilería', 'Varios'],
     turnos: [{ nombre: 'Mañana', desde: '07:00' }, { nombre: 'Tarde', desde: '15:00' }, { nombre: 'Noche', desde: '23:00' }],

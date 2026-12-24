@@ -6,7 +6,7 @@
   "pinAdministrador": "4321",
   "administradores": ["Joaquín"],
   "codigoTecnicos": "mant2026",
-  "responsables": ["Joaquín", "Governancia", "Recepción"],
+  "responsables": ["Joaquín", "Governancia", "Recepción", "Dirección", "Lavandería", "F&B", "Cocina"],
   "tecnicos": ["Eusebio", "Helder", "Lionel", "Maiuca", "Nelson", "Sana", "Sene"],
   "tipologias": ["Electricidad", "Fontanería", "Carpintería", "Pintura", "Albañilería", "Varios"],
   "turnos": [
