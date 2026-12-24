@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#1f4e79">
 <title>Partes · Mantenimiento</title>
 <link rel="stylesheet" href="/estilos.css">
+<script src="/tema.js"></script>
 <link rel="icon" href="/icono.png">
 <link rel="manifest" href="/manifest-app.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -17,7 +18,7 @@
   body { padding-bottom: 72px; }
   .pestanas {
     position: fixed; bottom: 0; left: 0; right: 0;
-    display: flex; background: #fff; border-top: 1px solid var(--borde); z-index: 10;
+    display: flex; background: var(--superficie); border-top: 1px solid var(--borde); z-index: 10;
     padding-bottom: env(safe-area-inset-bottom);
   }
   .pestanas button {
@@ -25,11 +26,11 @@
     border-top: 3px solid transparent;
   }
   .pestanas button.activa { color: var(--azul); border-top-color: var(--azul); }
-  .contador { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--pendiente); color: #fff; font-size: 12px; line-height: 20px; margin-left: 4px; }
-  .contador.gris { background: var(--gris); }
+  .contador { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--pendiente-solido); color: #fff; font-size: 12px; line-height: 20px; margin-left: 4px; }
+  .contador.gris { background: var(--gris-solido); }
   .lista { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
   .tarjeta {
-    background: #fff; border-radius: var(--radio); padding: 14px; border: 1px solid var(--borde);
+    background: var(--superficie); border-radius: var(--radio); padding: 14px; border: 1px solid var(--borde);
     box-shadow: 0 1px 3px rgba(0,0,0,.04); cursor: pointer; border-left: 5px solid var(--borde);
   }
   .tarjeta.b-Pendiente { border-left-color: var(--pendiente); }
@@ -40,29 +41,33 @@
   .tarjeta.b-Completado { border-left-color: var(--completado); }
   .tarjeta .fila { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .tarjeta .ubic { font-weight: 700; font-size: 18px; }
-  .tarjeta .desc { margin: 6px 0; color: #333; }
+  .tarjeta .desc { margin: 6px 0; color: var(--texto-desc); }
   .tarjeta .meta { font-size: 13px; color: var(--gris); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .seccion-titulo { font-size: 13px; font-weight: 700; color: var(--gris); text-transform: uppercase; margin: 8px 4px 0; }
   .detalle { padding: 16px; }
-  .detalle .bloque { background: #fff; border-radius: var(--radio); border: 1px solid var(--borde); padding: 4px 16px; margin-bottom: 16px; }
-  .detalle .dato { padding: 12px 0; border-bottom: 1px solid #eef0f3; }
+  .detalle .bloque { background: var(--superficie); border-radius: var(--radio); border: 1px solid var(--borde); padding: 4px 16px; margin-bottom: 16px; }
+  .detalle .dato { padding: 12px 0; border-bottom: 1px solid var(--linea); }
   .detalle .dato:last-child { border-bottom: 0; }
   .detalle .etq { font-size: 12px; color: var(--gris); text-transform: uppercase; font-weight: 700; letter-spacing: .03em; }
   .detalle .val { font-size: 17px; margin-top: 2px; white-space: pre-wrap; }
   .detalle .val.grande { font-size: 22px; font-weight: 700; }
-  .tarjeta.a-medias { border-color: var(--pausa); background: #fffaf4; }
+  .tarjeta.a-medias { border-color: var(--pausa); background: var(--a-medias-bg); }
   .tarjeta .medias { margin: 0 0 8px; font-size: 14px; color: var(--pausa); font-weight: 600; }
   .detalle .bloque .fotos { margin-top: 6px; }
-  .btn-pausa { background: var(--pausa); border-color: var(--pausa); color: #fff; }
+  .btn-pausa { background: var(--pausa-solido); border-color: var(--pausa-solido); color: #fff; }
   .ventana { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
-  .ventana-caja { background: #fff; border-radius: 14px; width: 100%; max-width: 420px; padding: 20px; margin: auto; }
+  .ventana-caja { background: var(--superficie); border-radius: 14px; width: 100%; max-width: 420px; padding: 20px; margin: auto; }
   .ventana-caja h2 { margin: 0 0 8px; font-size: 20px; color: var(--azul); }
   .ventana-caja p { margin: 0 0 16px; }
   .acciones { display: flex; flex-direction: column; gap: 10px; }
   .toast { bottom: 84px; }
-  .idiomas { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; }
-  .idiomas button { background: none; border: 1px solid var(--borde); border-radius: 999px; padding: 6px 12px; font-size: 14px; color: var(--gris); cursor: pointer; }
-  .idiomas button.activa { border-color: var(--azul); color: var(--azul); font-weight: 600; }
+  .cabecera .tema-txt { display: none; }
+  /* En el móvil va todo más junto para que quepa; con un trabajo abierto no cabe y se cambia desde las listas */
+  @media (max-width: 600px) {
+    .cabecera { gap: 6px; }
+    .cabecera .btn-cab { padding: 6px 8px; }
+    .volver:not(.oculto) ~ [data-tema-boton] { display: none; }
+  }
   .volver { background: none; border: 0; color: #fff; font-size: 24px; padding: 0 8px 0 0; cursor: pointer; }
 </style>
 </head>
@@ -71,7 +76,7 @@
 <!-- ===== Login ===== -->
 <section id="v-login" class="oculto">
   <div class="login">
-    <div class="idiomas"><button data-idioma="es">Español</button><button data-idioma="pt">Português</button></div>
+    <div class="idiomas"><button data-tema-boton></button><button data-idioma="es">Español</button><button data-idioma="pt">Português</button></div>
     <h1 data-t>Partes de trabajo</h1>
     <p id="login-sub">Mantenimiento</p>
     <div id="login-error" class="error oculto"></div>
@@ -94,6 +99,7 @@
     <button id="btn-volver" class="volver oculto" aria-label="Volver" data-t-aria>&#8592;</button>
     <h1 id="titulo">Trabajos</h1>
     <span id="conexion" class="conexion">●</span>
+    <button class="btn-cab" data-tema-boton></button>
     <button id="btn-idioma" class="btn-cab">PT</button>
     <button id="btn-salir" class="btn-cab" data-t>Salir</button>
   </header>

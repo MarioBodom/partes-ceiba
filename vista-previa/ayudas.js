@@ -33,7 +33,7 @@ var Dialogo = (function () {
   }
   var css = document.createElement('style');
   css.textContent = '.dlg-fondo{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px}' +
-    '.dlg{background:#fff;color:#1d2430;border-radius:14px;max-width:360px;width:100%;padding:20px 20px 14px;box-shadow:0 12px 40px rgba(0,0,0,.3)}' +
+    '.dlg{background:var(--superficie);color:var(--texto);border-radius:14px;max-width:360px;width:100%;padding:20px 20px 14px;box-shadow:0 12px 40px rgba(0,0,0,.3)}' +
     '.dlg p{margin:0 0 16px;font-size:16px;line-height:1.45}.dlg-bot{display:flex;gap:8px;justify-content:flex-end}';
   document.head.appendChild(css);
   return {

@@ -1,11 +1,23 @@
 :root {
+  color-scheme: light;
+  --cabecera: #1f4e79;       /* igual en los dos modos: es el color de la barra de estado de la app Android */
   --azul: #1f4e79;
   --azul-claro: #e8f0f8;
   --texto: #1d2430;
   --gris: #6b7480;
   --borde: #d9dee5;
   --fondo: #f4f6f9;
-  --blanco: #fff;
+  --superficie: #fff;        /* tarjetas, ventanas y botones */
+  --campo: #fff;             /* donde se escribe */
+  --linea: #eef0f3;
+  --linea-aviso: rgba(0,0,0,.08);
+  --texto-desc: #333;
+  --texto-detalle: #3a4350;
+  --tabla-cab: #f8f9fb;
+  --fila-encima: #f5f9ff;
+  --destello: #fff3b0;
+  --toast: #222;
+  --punto: #bbb;
   --pendiente: #c0392b;
   --pendiente-bg: #fdecea;
   --aprobado: #8a6d00;
@@ -16,7 +28,63 @@
   --pausa-bg: #fff0e0;
   --completado: #2e7d32;
   --completado-bg: #e6f4e7;
+  --a-medias-bg: #fffaf4;
+  --amarillo-bg: #fff7e0;
+  --amarillo-borde: #f2c94c;
+  --aviso-borde: #f0d77a;
+  --aviso-texto: #5c4a00;
+  --rojo-borde: #e6a19a;
+  /* Fondos con letras blancas encima */
+  --azul-solido: var(--azul);
+  --gris-solido: var(--gris);
+  --pendiente-solido: var(--pendiente);
+  --progreso-solido: var(--progreso);
+  --pausa-solido: var(--pausa);
+  --completado-solido: var(--completado);
   --radio: 10px;
+}
+/* Modo oscuro (se elige con el botón, ver tema.js). Al añadir un color nuevo, ponerlo como variable en los dos. */
+[data-tema="oscuro"] {
+  color-scheme: dark;
+  --azul: #8fc0ee;
+  --azul-claro: #21354a;
+  --texto: #e4e9ef;
+  --gris: #9ca8b6;
+  --borde: #35404d;
+  --fondo: #11161d;
+  --pendiente: #ff9288;
+  --pendiente-bg: #43211f;
+  --aprobado: #ecca5e;
+  --aprobado-bg: #3a3114;
+  --progreso: #82bbff;
+  --progreso-bg: #19324f;
+  --pausa: #ffb06e;
+  --pausa-bg: #432c17;
+  --completado: #86d08d;
+  --completado-bg: #1d3822;
+  --superficie: #1b222c;
+  --campo: #131922;
+  --linea: #2a333f;
+  --linea-aviso: rgba(255,255,255,.12);
+  --texto-desc: #c9d1db;
+  --texto-detalle: #c9d1db;
+  --tabla-cab: #212a35;
+  --fila-encima: #222d3a;
+  --destello: #5a4c12;
+  --toast: #3a4757;
+  --punto: #5f6b79;
+  --a-medias-bg: #2a231c;
+  --amarillo-bg: #332b14;
+  --amarillo-borde: #7a6420;
+  --aviso-borde: #6b5a1f;
+  --aviso-texto: #f1dfa4;
+  --rojo-borde: #8a4640;
+  --azul-solido: #2b6cab;
+  --gris-solido: #5f6b7a;
+  --pendiente-solido: #c0392b;
+  --progreso-solido: #1c6fc4;
+  --pausa-solido: #b1540a;
+  --completado-solido: #2e7d32;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -32,7 +100,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- Cabecera ---------- */
 .cabecera {
-  background: var(--azul);
+  background: var(--cabecera);
   color: #fff;
   padding: 12px 16px;
   display: flex;
@@ -54,21 +122,27 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 14px;
 }
 
+/* ---------- Idioma y modo claro/oscuro (en la entrada) ---------- */
+.idiomas { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; }
+.idiomas button { background: none; border: 1px solid var(--borde); border-radius: 999px; padding: 6px 12px; font-size: 14px; color: var(--gris); cursor: pointer; }
+.idiomas button.activa { border-color: var(--azul); color: var(--azul); font-weight: 600; }
+.idiomas [data-tema-boton] { margin-right: auto; }
+
 /* ---------- Botones ---------- */
 .btn {
   border: 1px solid var(--borde);
-  background: var(--blanco);
+  background: var(--superficie);
   border-radius: 8px;
   padding: 10px 16px;
   cursor: pointer;
   font-weight: 500;
 }
 .btn:disabled { opacity: .5; cursor: default; }
-.btn-primario { background: var(--azul); border-color: var(--azul); color: #fff; }
-.btn-verde { background: var(--completado); border-color: var(--completado); color: #fff; }
-.btn-azul { background: var(--progreso); border-color: var(--progreso); color: #fff; }
-.btn-naranja { background: var(--blanco); border-color: var(--pausa); color: var(--pausa); }
-.btn-rojo { background: var(--blanco); border-color: var(--pendiente); color: var(--pendiente); }
+.btn-primario { background: var(--azul-solido); border-color: var(--azul-solido); color: #fff; }
+.btn-verde { background: var(--completado-solido); border-color: var(--completado-solido); color: #fff; }
+.btn-azul { background: var(--progreso-solido); border-color: var(--progreso-solido); color: #fff; }
+.btn-naranja { background: var(--superficie); border-color: var(--pausa); color: var(--pausa); }
+.btn-rojo { background: var(--superficie); border-color: var(--pendiente); color: var(--pendiente); }
 .btn-grande { width: 100%; padding: 16px; font-size: 18px; border-radius: 12px; }
 
 /* ---------- Formularios ---------- */
@@ -78,7 +152,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border: 1px solid var(--borde);
   border-radius: 8px;
   padding: 10px 12px;
-  background: #fff;
+  background: var(--campo);
   width: 100%;
 }
 .campo textarea { min-height: 90px; resize: vertical; }
@@ -105,7 +179,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .login {
   max-width: 380px;
   margin: 8vh auto 0;
-  background: #fff;
+  background: var(--superficie);
   padding: 28px 24px;
   border-radius: 14px;
   box-shadow: 0 6px 24px rgba(0,0,0,.08);
@@ -120,7 +194,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
-  background: #222;
+  background: var(--toast);
   color: #fff;
   padding: 12px 18px;
   border-radius: 10px;
@@ -130,8 +204,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .aviso {
   background: var(--aprobado-bg);
-  border: 1px solid #f0d77a;
-  color: #5c4a00;
+  border: 1px solid var(--aviso-borde);
+  color: var(--aviso-texto);
   border-radius: var(--radio);
   padding: 12px 14px;
   margin: 12px;
@@ -150,12 +224,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .foto > span { cursor: default; }
 .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .foto .foto-x { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; font-size: 14px; cursor: pointer; }
-.foto-mas { aspect-ratio: 1; border: 2px dashed var(--borde); border-radius: 10px; background: #fff; color: var(--azul); font-size: 22px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; }
+.foto-mas { aspect-ratio: 1; border: 2px dashed var(--borde); border-radius: 10px; background: var(--superficie); color: var(--azul); font-size: 22px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; }
 .foto-mas b { font-size: 13px; } .foto-mas small { font-size: 11px; color: var(--gris); }
 .foto-mas:hover, .soltar .foto-mas { border-color: var(--azul); background: var(--azul-claro); }
 @media (hover: none), (max-width: 700px) { .foto-mas small { display: none; } }
 /* Trabajo que un técnico dejó a medias para que lo siga otro */
-.chip-medias { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--pausa); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.chip-medias { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--pausa-solido); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .relevo { background: var(--pausa-bg); border-left: 4px solid var(--pausa); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
 .relevo small { display: block; color: var(--gris); font-size: 13px; }
 .relevo p { margin: 6px 0 0; white-space: pre-wrap; }

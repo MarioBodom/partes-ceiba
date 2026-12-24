@@ -16,6 +16,7 @@ Sistema de partes de trabajo del hotel (fase 1: Mantenimiento). Funciona solo en
 
 - **Cambiar pantallas, textos, botones o campos de la app de técnicos:** `servidor/public/app/` (HTML/JS/CSS). No hace falta recompilar ni reinstalar la app: los móviles cargan las pantallas del servidor, basta con copiar los archivos al servidor y recargar.
 - **Cambiar la web de Joaquín:** `servidor/public/responsable/`.
+- **Colores:** `servidor/public/estilos.css`. Son variables y están dos veces: las del modo claro y las del modo oscuro. Si se cambia o se añade una, hay que hacerlo en las dos.
 - **Cambiar datos o reglas (estados, quién puede qué, exportación):** `servidor/server.js`.
 - **Técnicos, PIN, código del hotel, tipologías, turnos, puerto:** `servidor/config.json`. Cámbialo siempre aquí, súbelo y luego cópialo al servidor, para que el del repositorio sea siempre el bueno.
 - **App de iPhone:** `ios/`. Para publicar una versión nueva: GitHub > *Actions* > *iPhone - subir a TestFlight*.
