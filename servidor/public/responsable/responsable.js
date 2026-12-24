@@ -86,6 +86,7 @@ function pintarQuien() {
 function entrar(s) {
   yo = { nombre: s.nombre, admin: !!s.admin };
   pintarQuien();
+  $('#btn-exportar').classList.toggle('oculto', !yo.admin);  // exportar a Excel, solo el administrador
   mostrar('v-main');
   if (!rt) {
     rt = C.tiempoReal(alMensaje, (ok) => {

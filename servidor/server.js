@@ -61,7 +61,7 @@ function leerConfig() {
   c.turnos = c.turnos || [];
   c.recordatorioMinutos = Number(c.recordatorioMinutos || 0);
   c.pinResponsable = String(c.pinResponsable == null ? '' : c.pinResponsable);
-  // Administradores: responsables que además controlan la lista de trabajos predeterminados.
+  // Administradores: responsables que además controlan la lista de trabajos predeterminados y exportan a Excel.
   // Entran con su propio PIN (pinAdministrador). Si la lista está vacía, todos los responsables pueden.
   c.administradores = (Array.isArray(c.administradores) ? c.administradores : []).filter((n) => c.responsables.includes(n));
   c.pinAdministrador = String(c.pinAdministrador == null ? '' : c.pinAdministrador);
@@ -493,9 +493,9 @@ function esAdmin(sesion) {
   if (!config.administradores.length) return true;
   return sesion.admin === 1 && config.administradores.includes(sesion.nombre);
 }
-function exigirAdmin(sesion) {
+function exigirAdmin(sesion, mensaje = 'Solo el administrador puede crear o cambiar los trabajos predeterminados') {
   exigir(sesion, 'responsable');
-  if (!esAdmin(sesion)) throw new ErrorApi(403, 'Solo el administrador puede crear o cambiar los trabajos predeterminados');
+  if (!esAdmin(sesion)) throw new ErrorApi(403, mensaje);
 }
 function texto(v, max = 2000) {
   return String(v == null ? '' : v).trim().slice(0, max);
@@ -655,7 +655,7 @@ async function api(req, res, url) {
   }
 
   if (ruta === '/api/exportar.csv' && m === 'GET') {
-    exigir(sesion, 'responsable');
+    exigirAdmin(sesion, 'Solo el administrador puede exportar a Excel');
     const desde = url.searchParams.get('desde') || '0000-00-00';
     const hasta = url.searchParams.get('hasta') || '9999-99-99';
     res.writeHead(200, {
