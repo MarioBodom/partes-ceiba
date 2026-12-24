@@ -398,6 +398,7 @@
       "Ahora no": "Agora não",
       "Administrador": "Administrador",
       "Solo el administrador puede crear o cambiar los trabajos predeterminados": "Só o administrador pode criar ou alterar os trabalhos predefinidos",
+      "Solo el administrador puede exportar a Excel": "Só o administrador pode exportar para Excel",
       "¿Falta un trabajo en la lista de predeterminados? Pídeselo a {n}.": "Falta algum trabalho na lista de predefinidos? Peça a {n}.",
       "Aún no hay trabajos predeterminados.": "Ainda não há trabalhos predefinidos.",
       " o ": " ou ",

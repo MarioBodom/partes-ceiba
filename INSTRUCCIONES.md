@@ -71,7 +71,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 1. En el PC del responsable, abre el navegador y entra en `http://IP-DEL-SERVIDOR:8085/responsable/` (la dirección azul del paso 4). **Guárdala en favoritos.**
 2. Entra con su nombre (Joaquín, Governancia, Recepción, Dirección, Lavandería, F&B o Cocina) y su PIN. El idioma se cambia con los botones **ES / PT**, al entrar o arriba.
     Al lado, **🌙 Oscuro / ☀️ Claro** cambia los colores de la pantalla. Cada equipo recuerda el suyo.
-    Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados.
+    Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados y solo él puede exportar a Excel.
 3. Qué puede hacer:
     - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
     - **Fotos:** al crear o corregir un trabajo se pueden añadir hasta 6 con **Añadir fotos** (en el PC también arrastrándolas o pegándolas con Ctrl+V; en el móvil, de la galería o con la cámara). En la lista sale 📷 con el número de fotos: al pulsarlo se ven en grande.
@@ -81,7 +81,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
     - **Observaciones de los técnicos:** salen debajo de la descripción, con sus fotos (📷). Si un técnico dejó el trabajo a medias, sale su nota con 🔁 y el trabajo va el primero de los pendientes.
     - Arriba ve **qué técnicos están recibiendo avisos en ese momento** (🟢 app con avisos, 🟡 solo navegador, ⚪ desconectado).
     - Pulsando un trabajo puede **corregirlo**: cambiar el técnico, añadir un **compañero** (cuando lo hacen dos), cambiar el estado, el turno o las observaciones, o borrarlo.
-    - **Exportar a Excel:** descarga los trabajos del periodo elegido con las mismas columnas del Excel actual (Fecha, Turno, Nombre del Técnico, Área / Ubicación, Descripción, Hora inicio, Hora final, Estado, Tipología, Observaciones) y dos más al final: **Duración (min)** sin pausas y **Pausas (min)**, en números para poder sumarlas en Excel.
+    - **Exportar a Excel (solo el administrador):** descarga los trabajos del periodo elegido con las mismas columnas del Excel actual (Fecha, Turno, Nombre del Técnico, Área / Ubicación, Descripción, Hora inicio, Hora final, Estado, Tipología, Observaciones) y dos más al final: **Duración (min)** sin pausas y **Pausas (min)**, en números para poder sumarlas en Excel.
 
 Joaquín también puede abrir esa misma dirección desde su iPhone (dentro del WiFi del hotel) para ver y crear trabajos; lo único que no tendrá en el iPhone son los avisos con el móvil bloqueado.
 
@@ -154,7 +154,7 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 - **Cambiar técnicos, PIN, tipologías o turnos:** edita `config.json` con el Bloc de notas, guarda y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador.
   Al quitar a un técnico se le cierra la sesión en su móvil; sus trabajos antiguos conservan su nombre.
   Los nombres de los técnicos deben ir entre comillas y separados por comas, por ejemplo: `"tecnicos": ["Eusebio", "Helder", "Lionel", "Maiuca", "Nelson", "Sana", "Sene"]`.
-- **Responsables y administrador:** `"responsables"` es la lista de quienes entran en la web y `"administradores"` la de quienes, además, controlan los trabajos predeterminados. Un administrador tiene que estar en las dos listas.
+- **Responsables y administrador:** `"responsables"` es la lista de quienes entran en la web y `"administradores"` la de quienes, además, controlan los trabajos predeterminados y exportan a Excel. Un administrador tiene que estar en las dos listas.
 - **Registro:** `datos\servidor.log` guarda quién entra, quién acepta cada trabajo, etc. Sirve para revisar problemas.
 - **Mover el servidor a otro PC:** copia toda la carpeta `C:\PartesCeiba` (con `datos`), ejecuta allí el instalador y cambia la dirección del servidor en cada móvil (en la pantalla de entrada de la app → «cambiar»).
 - **Actualizar el servidor:** copia la carpeta `servidor` nueva encima de `C:\PartesCeiba` (sin borrar `datos` ni `node`) y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador. Los trabajos y las sesiones se conservan y los móviles se reconectan solos en unos segundos.

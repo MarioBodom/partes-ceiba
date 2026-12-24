@@ -5,7 +5,7 @@ Sistema de partes de trabajo del hotel (fase 1: Mantenimiento). Funciona solo en
 | Carpeta | Qué es | Con qué se edita |
 |---|---|---|
 | `servidor/` | Servidor para el PC de BioTime (192.168.0.50): API, base de datos SQLite y avisos en tiempo real (Node.js). | VS Code |
-| `servidor/public/responsable/` | Web de Joaquín (lista, crear trabajo, exportar a Excel). | VS Code |
+| `servidor/public/responsable/` | Web de los responsables (lista, crear trabajo; exportar a Excel, solo el administrador). | VS Code |
 | `servidor/public/app/` | **Pantallas de los técnicos.** La app Android las carga desde el servidor. | VS Code |
 | `android/` | App Android nativa: muestra esas pantallas y mantiene los avisos con el móvil bloqueado. | Android Studio |
 | `ios/` | App de iPhone: igual que la Android. Se compila en GitHub (sin Mac) y se instala con TestFlight. **Ver `ios/LEEME.md`.** | VS Code / Xcode |
