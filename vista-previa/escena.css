@@ -48,6 +48,7 @@ body { background: var(--esc-bg); color: var(--esc-ink); overflow-x: clip; }
 .fila-bot { display: flex; gap: 8px; flex-wrap: wrap; }
 .nota { font-size: 13px; color: light-dark(#6b7480, #9aa4b1); margin: 8px 0 0; }
 .o-fila { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--esc-borde); }
+.o-fila .btn { flex: none; }
 .lado .btn { color: #1d2430; }
 .lado .btn-primario { color: #fff; }
 @media (max-width: 900px) { .escena { gap: 20px; } }

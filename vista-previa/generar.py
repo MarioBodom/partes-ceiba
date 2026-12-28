@@ -25,6 +25,7 @@ estilos = rd(f'{PUB}/estilos.css')
 ayudas = rd(f'{D}/ayudas.js')
 servidor = rd(f'{D}/servidor-demo.js')
 parecidos = rd(f'{PUB}/parecidos.js')
+recurrentes = rd(f'{PUB}/recurrentes.js')
 idioma = sub(rd(f'{PUB}/idioma.js'), 'localStorage', 'Almacen')
 tema = sub(rd(f'{PUB}/tema.js'), 'localStorage', 'Almacen')
 def con_idioma(defecto=None):  # idioma.js (con el idioma por defecto de la vista previa)
@@ -36,7 +37,7 @@ def guard(js):  # cierra </script> accidental
 # ---------------- Web de Joaquín
 resp_html = rd(f'{PUB}/responsable/index.html')
 resp_js = rd(f'{PUB}/responsable/responsable.js')
-resp_js = sub(resp_js, '!confirm(', '!await Dialogo.confirmar(', 5)
+resp_js = sub(resp_js, '!confirm(', '!await Dialogo.confirmar(', 6)
 resp_js = sub(resp_js, "location.href = `/api/exportar.xlsx?desde=${r.desde}&hasta=${r.hasta}&token=${encodeURIComponent(s.token)}`;", 'window.verCsv(r.desde, r.hasta);')
 web = f'''<!DOCTYPE html>
 <html lang="es">
@@ -73,13 +74,16 @@ web = f'''<!DOCTYPE html>
 <body>
 <div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. PIN de Joaquín (administrador): <b>4321</b> · Los demás responsables: <b>1234</b></div>
 {body(resp_html)}
-<button id="demo-abrir" class="demo-flot">Simular técnicos</button>
-<aside id="demo-panel" class="demo-panel oculto" aria-label="Simular técnicos">
-  <div class="demo-cab"><b>Simular a los técnicos</b><button id="demo-cerrar" aria-label="Cerrar">✕</button></div>
+<button id="demo-abrir" class="demo-flot">Simular técnicos y hora</button>
+<aside id="demo-panel" class="demo-panel oculto" aria-label="Simular técnicos y hora">
+  <div class="demo-cab"><b>Simular técnicos y hora</b><button id="demo-cerrar" aria-label="Cerrar">✕</button></div>
   <p class="demo-nota">Haz lo que haría un técnico desde su móvil y mira cómo cambia la lista de Joaquín.</p>
   <h3>Con la app y la sesión iniciada</h3>
   <div id="demo-tecs"></div>
   <p class="demo-nota">Son los que salen en verde arriba y los que reciben los avisos.</p>
+  <h3>Tareas recurrentes</h3>
+  <p class="demo-nota">Salen solas a su hora. Para no esperar, haz como si ya fuera la hora de una.</p>
+  <div id="demo-rec"></div>
   <h3>Trabajos abiertos</h3>
   <div id="demo-trab"></div>
   <button id="demo-reset" class="btn">Volver a los datos de ejemplo</button>
@@ -92,8 +96,9 @@ web = f'''<!DOCTYPE html>
 </div></div>
 {con_idioma()}
 <script>{guard(parecidos)}</script>
+<script>{guard(recurrentes)}</script>
 <script>{guard(servidor)}
-window.Demo = crearServidorDemo('demo_partes_web_v6');
+window.Demo = crearServidorDemo('demo_partes_web_v7');
 const fetchOriginal = window.fetch;
 window.fetch = (u, i) => (String(u).startsWith('/api/') ? Demo.fetch(u, i) : fetchOriginal(u, i));
 window.WebSocket = Demo.WS;
@@ -174,6 +179,7 @@ escena = f'''<!DOCTYPE html>
 {rd(f'{D}/escena.html')}
 <script>{guard(ayudas)}</script>
 {con_idioma('pt')}
+<script>{guard(recurrentes)}</script>
 <script>{guard(servidor)}</script>
 <script>{guard(comun('demo_partes_escena'))}</script>
 <script>{guard(rd(f'{D}/escena.js'))}</script>

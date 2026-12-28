@@ -4,7 +4,7 @@
 {
   const q = (s) => document.querySelector(s);
   const esc = Comun.esc;
-  window.Demo = crearServidorDemo('demo_partes_app_v5');
+  window.Demo = crearServidorDemo('demo_partes_app_v6');
   const marco = q('#app');
   const tel = q('#telefono');
 
@@ -199,6 +199,15 @@
       Comun.toast(M.sesion ? 'Trabajo creado: mira el móvil' : 'Trabajo creado. Entra en la app para recibir los avisos.');
     } catch (err) { Comun.toast(err.message); }
   });
+  function pintarRecurrentes() {
+    q('#r-lista').innerHTML = Demo.recurrentes().map((r) => `<div class="o-fila"><span><b>${esc(r.ubicacion)}</b> · ${esc(r.descripcion)}</span><button class="btn" data-id="${r.id}">Es la hora</button></div>`).join('');
+    q('#r-lista').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      const t = Demo.llegaLaHora(Number(b.dataset.id));
+      Comun.toast(!t ? 'No se crea otra: la anterior sigue pendiente' : M.sesion ? 'Ha salido sola: mira el móvil' : 'Ha salido sola. Entra en la app para recibir los avisos.');
+    }));
+  }
+  Demo.alCambiar(pintarRecurrentes);
+  pintarRecurrentes();
   function pintarOtros() {
     const pend = Demo.pendientes();
     q('#o-lista').innerHTML = pend.length

@@ -86,7 +86,8 @@ function pintarQuien() {
 function entrar(s) {
   yo = { nombre: s.nombre, admin: !!s.admin };
   pintarQuien();
-  $('#btn-exportar').classList.toggle('oculto', !yo.admin);  // exportar a Excel, solo el administrador
+  // Exportar a Excel y programar tareas recurrentes, solo el administrador
+  for (const b of ['#btn-exportar', '#btn-recurrentes']) $(b).classList.toggle('oculto', !yo.admin);
   mostrar('v-main');
   if (!rt) {
     rt = C.tiempoReal(alMensaje, (ok) => {
@@ -111,6 +112,7 @@ function alMensaje(msg) {
   if (msg.tipo === 'hola' && msg.conectados) pintarConectados(msg.conectados);
   if (msg.tipo === 'conectados') pintarConectados(msg.lista);
   if (msg.tipo === 'predeterminados') cargarPredet();
+  if (msg.tipo === 'recurrentes' && alCambiarRecur) alCambiarRecur();
   if (msg.tipo === 'actualizado') {
     const t = msg.trabajo;
     const antes = trabajos.find((x) => x.id === t.id);
@@ -232,7 +234,7 @@ function pintar() {
       <td class="desc" data-l="${T('Descripción')}">${C.esc(t.descripcion)}${t.fotos ? ` <button class="ver-fotos" data-fotos="${t.fotos}" title="${T('Ver las fotos')}">${C.chipFotos(t)}</button>` : ''}${notas(t)}</td>
       <td data-l="${T('Tipología')}">${C.esc(t.tipologia ? T(t.tipologia) : '')}</td>
       <td data-l="${T('Técnico')}">${celdaTecnico(t)}</td>
-      <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span> ${C.chipAMedias(t)}</td>
+      <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span> ${C.chipAMedias(t)} ${C.chipRecurrente(t)}</td>
       <td data-l="${T('Inicio')}">${C.hora(t.hora_inicio)}</td>
       <td data-l="${T('Fin')}">${C.hora(t.hora_fin)}</td>
       <td data-l="${T('Duración')}" data-dur="${t.id}">${celdaDuracion(t)}</td>
@@ -255,8 +257,9 @@ $('#btn-exportar').addEventListener('click', () => {
 });
 
 // ------------------------------------------------------------ Modales
-function abrirModal(html) {
+function abrirModal(html, ancho = '') {
   $('#modal-contenido').innerHTML = html;
+  $('#modal-contenido').style.maxWidth = ancho;
   $('#modal').classList.remove('oculto');
 }
 function cerrarModal() { $('#modal').classList.add('oculto'); }
@@ -355,7 +358,6 @@ function ventanaNuevo(antes) {
   const ahora = new Date();
   const admin = !!(yo && yo.admin);  // solo el administrador crea y gestiona predeterminados
   let selId = null;
-  $('#modal-contenido').style.maxWidth = '';
   alCambiarPredet = null;
   abrirModal(`
     <h2>${T('Nuevo trabajo')}</h2>
@@ -562,7 +564,6 @@ function ventanaNuevo(antes) {
 
 // Pantalla "Gestionar predeterminados": buscar, nuevo, editar, borrar, juntar repetidos y sinónimos
 function gestionarPredet(volver) {
-  $('#modal-contenido').style.maxWidth = '760px';
   abrirModal(`
     <h2>${T('Trabajos predeterminados')}</h2>
     <p class="pd-sub">${T('Los comparten todos los responsables. Editar o borrar uno no cambia los trabajos que ya se crearon con él.')}</p>
@@ -576,7 +577,7 @@ function gestionarPredet(volver) {
       <textarea id="pd-sint" spellcheck="false" aria-label="${T('Sinónimos')}"></textarea>
       <div class="botones"><button class="btn" id="pd-sing">${T('Guardar sinónimos')}</button></div>
     </details>
-    <div class="botones"><button class="btn btn-primario" id="pd-gvolver">${T('Volver')}</button></div>`);
+    <div class="botones"><button class="btn btn-primario" id="pd-gvolver">${T('Volver')}</button></div>`, '760px');
   $('#pd-sint').value = sinTexto;
   $('#pd-gvolver').onclick = () => { alCambiarPredet = null; volver(); };
   $('#pd-gq').addEventListener('input', pintarLista);
@@ -709,13 +710,173 @@ function gestionarPredet(volver) {
   }
 }
 
+// ------------------------------------------------------------ Tareas recurrentes (solo el administrador)
+// Se configuran una vez y el servidor crea el trabajo cada vez que toca (ver recurrentes.js).
+let alCambiarRecur = null;  // recarga la pantalla si está abierta
+const turnosConHora = () => config.horasTurnos || [];
+const enLista = (l) => (l.length > 1 ? l.slice(0, -1).join(', ') + T(' y ') + l.at(-1) : l.join(''));
+function textoDias(p) {
+  if (p.dias === 'semana') return p.semana.length === 7 ? T('Todos los días') : T('Cada semana: {d}', { d: enLista(p.semana.map((n) => T(Recurrentes.DIAS[n - 1]).toLowerCase())) });
+  if (p.dias === 'mes') return T('Cada mes, el día {n}', { n: p.diaMes });
+  return T('Todos los días');
+}
+function textoHoras(p) {
+  if (p.hora) return p.hora;
+  const ts = turnosConHora().filter((t) => p.turnos.includes(t.nombre));
+  return T(ts.length > 1 ? 'Una vez por turno: {t}' : 'Turno: {t}', { t: enLista(ts.map((t) => `${T(t.nombre).toLowerCase()} (${t.desde})`)) });
+}
+/** «hoy 15:00», «mañana 07:00», «sábado 02/01/2027 08:00» */
+function textoCuando(dt) {
+  const f = dt.slice(0, 10), h = C.hora(dt);
+  if (f === C.hoy()) return T('hoy {h}', { h });
+  if (f === C.haceDias(-1)) return T('mañana {h}', { h });
+  const dia = Recurrentes.DIAS[(new Date(f + 'T12:00').getDay() || 7) - 1];
+  return `${T(dia).toLowerCase()} ${C.fechaHora(dt)}`;
+}
+
+$('#btn-recurrentes').addEventListener('click', gestionarRecurrentes);
+function gestionarRecurrentes() {
+  let recur = [];
+  abrirModal(`
+    <h2>${T('Tareas recurrentes')}</h2>
+    <p class="pd-sub">${T('Cada una crea sola su trabajo el día y a la hora que pongas, y avisa a los técnicos como cualquier trabajo nuevo.')}</p>
+    <div id="m-error" class="error oculto"></div>
+    <div class="pd-gbar"><button class="btn btn-primario" id="rc-nueva">+ ${T('Nueva tarea recurrente')}</button></div>
+    <div id="rc-form"></div>
+    <ul class="pd-glista" id="rc-lista"></ul>
+    <div class="botones"><button class="btn" id="rc-cerrar">${T('Cerrar')}</button></div>`, '760px');
+  $('#rc-cerrar').onclick = cerrarModal;
+  $('#rc-nueva').onclick = () => formulario(null);
+  alCambiarRecur = () => {
+    if (!$('#rc-lista')) { alCambiarRecur = null; return; }
+    cargarLista();
+  };
+  cargarLista();
+
+  async function cargarLista() {
+    try { recur = await C.api('GET', '/api/recurrentes'); } catch (e) { return errorModal(e.message); }
+    // Con una abierta para editar no se repinta, para no perder lo escrito
+    if ($('#rc-lista') && !document.querySelector('#rc-lista .pd-panel')) pintarLista();
+  }
+  function pintarLista() {
+    $('#rc-lista').innerHTML = recur.length ? recur.map((r) => `<li class="pd-gitem ${r.activa ? '' : 'rc-inactiva'}" data-id="${r.id}">
+      <div class="pd-gcab">
+        <div class="pd-gtxt"><b>${C.esc(r.ubicacion)}</b> <span class="chip">${C.esc(r.tipologia ? T(r.tipologia) : T('Sin tipología'))}</span>
+          <div class="d">${C.esc(r.descripcion)}</div>
+          <div class="rc-cuando">🗓️ ${textoDias(r.programa)} · 🕒 ${C.esc(textoHoras(r.programa))}</div>
+          <small>${r.activa ? (r.proxima ? T('Próxima: {c}', { c: textoCuando(r.proxima) }) : T('Sin próxima fecha: revisa los turnos')) : `⏸️ ${T('Desactivada: no sale hasta que la actives')}`}${r.ultima ? ` · ${T('Última: {c} (#{id})', { c: C.fechaHora(r.ultima), id: r.ultimo_trabajo })}` : ''}</small>
+          ${r.omitida ? `<div class="rc-omitida">${T('La de {c} no se ha creado porque la anterior sigue pendiente.', { c: C.fechaHora(r.omitida) })}</div>` : ''}</div>
+        <div class="pd-gacc"><button class="btn" data-ed>${T('Editar')}</button><button class="btn" data-ac>${r.activa ? T('Desactivar') : T('Activar')}</button><button class="btn btn-rojo" data-bo>${T('Borrar')}</button></div>
+      </div>
+      <div class="pd-gextra"></div></li>`).join('') : `<li class="pd-gitem">${T('Aún no hay tareas recurrentes. Pulsa «+ Nueva tarea recurrente».')}</li>`;
+  }
+  $('#rc-lista').addEventListener('click', (e) => {
+    const b = e.target.closest('.pd-gacc button');
+    const r = b && recur.find((x) => x.id === Number(b.closest('[data-id]').dataset.id));
+    if (!r) return;
+    if ('ed' in b.dataset) formulario(r);
+    else if ('ac' in b.dataset) activar(r);
+    else borrar(r);
+  });
+  const cerrarFormulario = () => { $('#rc-form').innerHTML = ''; pintarLista(); };
+
+  async function activar(r) {
+    try {
+      await C.api('PUT', `/api/recurrentes/${r.id}/activa`, { activa: !r.activa });
+      cerrarFormulario();
+      await cargarLista();
+      C.toast(r.activa ? T('Tarea desactivada: no saldrá hasta que la actives.') : T('Tarea activada.'));
+    } catch (e) { errorModal(e.message); }
+  }
+  async function borrar(r) {
+    if (!confirm(T('¿Borrar la tarea recurrente de «{u}»? No saldrá más. Los trabajos que ya creó no cambian.', { u: r.ubicacion }))) return;
+    try {
+      await C.api('DELETE', '/api/recurrentes/' + r.id);
+      cerrarFormulario();
+      await cargarLista();
+      C.toast(T('Tarea recurrente borrada.'));
+    } catch (e) { errorModal(e.message); }
+  }
+
+  // Nueva (r null) o editar
+  function formulario(r) {
+    cerrarFormulario();
+    errorModal('');
+    const hayTurnos = turnosConHora().length > 0;
+    const p = r ? r.programa : { dias: 'todos', semana: [], diaMes: 1, hora: hayTurnos ? null : '08:00', turnos: turnosConHora().map((t) => t.nombre) };
+    const donde = r ? $(`#rc-lista [data-id="${r.id}"] .pd-gextra`) : $('#rc-form');
+    const op = (tipo, nombre, valor, txt, on) => `<label class="rc-op"><input type="${tipo}" name="${nombre}" value="${C.esc(valor)}" ${on ? 'checked' : ''}><span>${txt}</span></label>`;
+    donde.innerHTML = `<div class="pd-panel" id="rc-panel">
+      ${predet.length ? `<div class="campo"><label for="rc-pred">${T('Rellenar con un predeterminado (opcional)')}</label>
+        <select id="rc-pred"><option value="">${T('— Ninguno —')}</option>${predet.map((x) => `<option value="${x.id}">${C.esc(x.nombre)}</option>`).join('')}</select></div>` : ''}
+      <div class="dos">
+        <div class="campo"><label for="rc-ubic">${T('Ubicación')}</label><input id="rc-ubic" maxlength="200" placeholder="${T('Ej.: 315, Piscina, Cocina…')}" value="${r ? C.esc(r.ubicacion) : ''}"></div>
+        <div class="campo"><label for="rc-tipo">${T('Tipología')}</label><select id="rc-tipo">${opciones(config.tipologias, r ? r.tipologia : '', T('— Sin indicar —'), true)}</select></div>
+      </div>
+      <div class="campo"><label for="rc-desc">${T('Descripción')}</label><textarea id="rc-desc" placeholder="${T('¿Qué hay que hacer?')}">${r ? C.esc(r.descripcion) : ''}</textarea></div>
+      <fieldset class="rc-ops"><legend>${T('¿Qué días?')}</legend>
+        ${op('radio', 'rc-dias', 'todos', T('Todos los días'), p.dias === 'todos')}${op('radio', 'rc-dias', 'semana', T('Días de la semana'), p.dias === 'semana')}${op('radio', 'rc-dias', 'mes', T('Un día al mes'), p.dias === 'mes')}</fieldset>
+      <fieldset class="rc-ops rc-sub" id="rc-semana" aria-label="${T('Días de la semana')}">${Recurrentes.DIAS.map((d, i) => op('checkbox', 'rc-sem', i + 1, T(d), p.semana.includes(i + 1))).join('')}</fieldset>
+      <div class="campo" id="rc-mes"><label for="rc-dm">${T('Día del mes')}</label><input id="rc-dm" class="rc-corto" type="number" min="1" max="31" value="${p.diaMes || 1}">
+        <small style="color:var(--gris)">${T('En los meses más cortos sale el último día.')}</small></div>
+      <fieldset class="rc-ops"><legend>${T('¿A qué hora?')}</legend>
+        ${hayTurnos ? op('radio', 'rc-modo', 'turnos', T('Una vez por turno'), !p.hora) : ''}${op('radio', 'rc-modo', 'hora', T('A una hora fija'), !!p.hora)}</fieldset>
+      <fieldset class="rc-ops rc-sub" id="rc-turnos" aria-label="${T('Turnos')}">${turnosConHora().map((t) => op('checkbox', 'rc-tur', t.nombre, `${C.esc(T(t.nombre))} <small>${C.esc(t.desde)}</small>`, p.hora || p.turnos.includes(t.nombre))).join('')}</fieldset>
+      <div class="campo" id="rc-hora"><label for="rc-h">${T('Hora')}</label><input id="rc-h" class="rc-corto" type="time" value="${p.hora || '08:00'}"></div>
+      <div class="rc-resumen" id="rc-resumen" aria-live="polite"></div>
+      <div class="botones"><button class="btn" id="rc-cancelar">${T('Cancelar')}</button><button class="btn btn-primario" id="rc-guardar">${T('Guardar')}</button></div></div>`;
+    const panel = $('#rc-panel');
+    const marcado = (n) => panel.querySelector(`input[name="${n}"]:checked`).value;
+    const marcados = (n) => [...panel.querySelectorAll(`input[name="${n}"]:checked`)].map((x) => x.value);
+    const programa = () => ({ dias: marcado('rc-dias'), semana: marcados('rc-sem'), diaMes: $('#rc-dm').value,
+      hora: marcado('rc-modo') === 'hora' ? $('#rc-h').value : null, turnos: marcados('rc-tur') });
+    // Enseña solo lo que hace falta y cuándo saldría
+    function actualizar() {
+      $('#rc-semana').classList.toggle('oculto', marcado('rc-dias') !== 'semana');
+      $('#rc-mes').classList.toggle('oculto', marcado('rc-dias') !== 'mes');
+      $('#rc-turnos').classList.toggle('oculto', marcado('rc-modo') !== 'turnos');
+      $('#rc-hora').classList.toggle('oculto', marcado('rc-modo') !== 'hora');
+      const { programa: x, error } = Recurrentes.revisar(programa(), turnosConHora());
+      $('#rc-resumen').innerHTML = error ? T(error) : `<b>${textoDias(x)} · ${C.esc(textoHoras(x))}</b>${T('Próxima: {c}', { c: textoCuando(Recurrentes.proxima(x, turnosConHora())) })}`;
+    }
+    panel.addEventListener('input', actualizar);
+    actualizar();
+    if ($('#rc-pred')) $('#rc-pred').onchange = () => {
+      const x = predPorId($('#rc-pred').value);
+      if (!x) return;
+      $('#rc-desc').value = x.descripcion;
+      $('#rc-tipo').value = x.tipologia || '';
+      $('#rc-ubic').focus();
+    };
+    $('#rc-cancelar').onclick = () => { errorModal(''); cerrarFormulario(); };
+    $('#rc-guardar').onclick = async () => {
+      const b = $('#rc-guardar');
+      b.disabled = true;
+      try {
+        const g = await C.api(r ? 'PUT' : 'POST', '/api/recurrentes' + (r ? '/' + r.id : ''),
+          { ubicacion: $('#rc-ubic').value, descripcion: $('#rc-desc').value, tipologia: $('#rc-tipo').value, programa: programa() });
+        errorModal('');
+        cerrarFormulario();
+        await cargarLista();
+        C.toast(g.activa ? T('Guardada. Próxima: {c}', { c: textoCuando(g.proxima) }) : T('Guardada. Está desactivada.'));
+      } catch (e) {
+        errorModal(e.message);
+        $('#m-error').scrollIntoView({ block: 'nearest' });
+        b.disabled = false;
+      }
+    };
+    panel.scrollIntoView({ block: 'nearest' });
+    $('#rc-ubic').focus({ preventScroll: true });
+  }
+}
+
 function abrirEditar(id) {
   const t = trabajos.find((x) => x.id === id);
   if (!t) return;
   abrirModal(`
     <h2>${T('Trabajo #{id}', { id: t.id })} <span class="${C.claseEstado(t.estado)}" style="font-size:14px;vertical-align:middle">${C.esc(T(t.estado))}</span></h2>
     <div class="info-tiempos">
-      ${T('Creado: {f} por {q}', { f: C.fechaHora(t.creado_en), q: C.esc(t.creado_por || '') })}
+      ${T('Creado: {f} por {q}', { f: C.fechaHora(t.creado_en), q: C.esc(t.creado_por || '') })} ${C.chipRecurrente(t)}
       ${t.aceptado_en ? `<br>${T('Aceptado:')} ${C.fechaHora(t.aceptado_en)}` : ''}
       ${t.hora_inicio ? `<br>${T('Inicio:')} ${C.fechaHora(t.hora_inicio)}` : ''}
       ${t.hora_fin ? `<br>${T('Fin:')} ${C.fechaHora(t.hora_fin)}` : ''}
