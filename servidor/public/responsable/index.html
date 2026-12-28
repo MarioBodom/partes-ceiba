@@ -107,6 +107,22 @@
   .pd-sin textarea { width: 100%; background: var(--campo); min-height: 150px; border: 1px solid var(--borde); border-radius: 8px; padding: 10px; font: 14px/1.5 ui-monospace, Consolas, monospace; }
   .pd-sin p { color: var(--gris); margin: 4px 0 8px; }
   .pd-gbar .btn { white-space: nowrap; flex: none; }
+  /* Tareas recurrentes: opciones como botones (días, turnos) y aviso de cuándo sale la próxima */
+  .rc-ops { display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
+  .rc-ops legend { font-size: 13px; color: var(--gris); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; padding: 0; margin-bottom: 4px; }
+  .rc-ops.rc-sub { margin-top: -6px; }
+  .rc-op { position: relative; display: inline-flex; }
+  .rc-op input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .rc-op span { border: 1px solid var(--borde); background: var(--campo); border-radius: 8px; padding: 9px 13px; font-size: 14px; }
+  .rc-op small { color: inherit; opacity: .8; }
+  .rc-op input:checked + span { background: var(--azul-solido); border-color: var(--azul-solido); color: #fff; font-weight: 600; }
+  .rc-op input:focus-visible + span { outline: 3px solid #f2b632; outline-offset: 2px; }
+  .rc-corto { max-width: 150px; }
+  .rc-resumen { background: var(--azul-claro); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
+  .rc-resumen b { display: block; }
+  .rc-cuando { font-size: 14px; font-weight: 600; margin: 4px 0 2px; }
+  .rc-inactiva .pd-gtxt { opacity: .65; }
+  .rc-omitida { background: var(--amarillo-bg); border: 1px solid var(--amarillo-borde); border-radius: 8px; padding: 6px 10px; margin-top: 6px; font-size: 13px; }
   .pd-sec:focus-visible { outline: 3px solid #f2b632; outline-offset: 2px; }
   /* Móvil (iPhone/Android): la tabla se ve como tarjetas */
   @media (max-width: 700px) {
@@ -179,6 +195,7 @@
 
     <div class="barra">
       <button id="btn-nuevo" class="btn btn-primario" style="padding:12px 20px;font-size:16px" data-t>+ Crear nuevo trabajo</button>
+      <button id="btn-recurrentes" class="btn oculto" style="padding:12px 20px;font-size:16px">🗓️ <span data-t>Tareas recurrentes</span></button>
       <div class="espacio"></div>
       <div class="campo">
         <label for="f-periodo" data-t>Periodo</label>
@@ -218,6 +235,7 @@
 <script src="/idioma.js"></script>
 <script src="/comun.js"></script>
 <script src="/parecidos.js"></script>
+<script src="/recurrentes.js"></script>
 <script src="responsable.js"></script>
 </body>
 </html>

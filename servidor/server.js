@@ -61,7 +61,7 @@ function leerConfig() {
   c.turnos = c.turnos || [];
   c.recordatorioMinutos = Number(c.recordatorioMinutos || 0);
   c.pinResponsable = String(c.pinResponsable == null ? '' : c.pinResponsable);
-  // Administradores: responsables que además controlan la lista de trabajos predeterminados y exportan a Excel.
+  // Administradores: responsables que además controlan la lista de trabajos predeterminados, programan las tareas recurrentes y exportan a Excel.
   // Entran con su propio PIN (pinAdministrador). Si la lista está vacía, todos los responsables pueden.
   c.administradores = (Array.isArray(c.administradores) ? c.administradores : []).filter((n) => c.responsables.includes(n));
   c.pinAdministrador = String(c.pinAdministrador == null ? '' : c.pinAdministrador);
@@ -143,6 +143,7 @@ db.exec(`
     fotos          TEXT,                       -- ids de las fotos separados por comas (ver fotos.js)
     fotos_obs      TEXT,                       -- fotos que añade el técnico en las observaciones
     relevos        TEXT,                       -- JSON: lo que dejó cada técnico que soltó el trabajo sin terminar (ver soltar)
+    recurrente     INTEGER,                    -- id de la tarea recurrente que lo creó (si salió solo)
     actualizado_en TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_trabajos_estado ON trabajos(estado);
@@ -172,6 +173,22 @@ db.exec(`
     creado_en      TEXT NOT NULL,
     actualizado_en TEXT NOT NULL
   );
+  -- Tareas recurrentes: el servidor crea un trabajo cada vez que toca (ver public/recurrentes.js)
+  CREATE TABLE IF NOT EXISTS recurrentes (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    ubicacion      TEXT NOT NULL,
+    descripcion    TEXT NOT NULL,
+    tipologia      TEXT,
+    programa       TEXT NOT NULL,              -- JSON: qué días y a qué hora
+    activa         INTEGER NOT NULL DEFAULT 1,
+    proxima        TEXT,                       -- cuándo sale la siguiente
+    ultima         TEXT,                       -- cuándo salió la última…
+    ultimo_trabajo INTEGER,                    -- …y qué trabajo creó
+    omitida        TEXT,                       -- la última vez no salió porque ese trabajo seguía pendiente
+    creado_por     TEXT,
+    creado_en      TEXT NOT NULL,
+    actualizado_en TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS ajustes (
     clave TEXT PRIMARY KEY,
     valor TEXT NOT NULL
@@ -187,6 +204,7 @@ db.exec(`
   if (!cols.has('fotos')) db.exec('ALTER TABLE trabajos ADD COLUMN fotos TEXT');
   if (!cols.has('fotos_obs')) db.exec('ALTER TABLE trabajos ADD COLUMN fotos_obs TEXT');
   if (!cols.has('relevos')) db.exec('ALTER TABLE trabajos ADD COLUMN relevos TEXT');
+  if (!cols.has('recurrente')) db.exec('ALTER TABLE trabajos ADD COLUMN recurrente INTEGER');
   // Sesiones de antes del perfil de administrador: entran como responsable normal hasta volver a iniciar sesión
   const colsS = new Set(db.prepare('PRAGMA table_info(sesiones)').all().map((c) => c.name));
   if (!colsS.has('admin')) db.exec('ALTER TABLE sesiones ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
@@ -207,8 +225,8 @@ const PRIORIDAD = "CASE WHEN estado = 'Pendiente' AND pausado_en IS NOT NULL THE
 
 const q = {
   insertar: db.prepare(`INSERT INTO trabajos
-     (departamento, fecha, turno, ubicacion, descripcion, tipologia, estado, creado_por, creado_en, actualizado_en, fotos)
-     VALUES (?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, ?, ?)`),
+     (departamento, fecha, turno, ubicacion, descripcion, tipologia, estado, creado_por, creado_en, actualizado_en, fotos, recurrente)
+     VALUES (?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, ?, ?, ?)`),
   porId: db.prepare('SELECT * FROM trabajos WHERE id = ?'),
   borrar: db.prepare('DELETE FROM trabajos WHERE id = ?'),
   pendientes: db.prepare(`SELECT * FROM trabajos WHERE estado = 'Pendiente' ORDER BY ${PRIORIDAD}`),
@@ -403,6 +421,65 @@ function revisarRecordatorios() {
   }
 }
 
+/** Crea un trabajo y avisa a los técnicos. d: { ubicacion, descripcion, tipologia, fotos, recurrente } */
+function crearTrabajo(d, quien, ya = new Date()) {
+  const r = q.insertar.run(config.departamento || 'Mantenimiento', fechaLocal(ya), turnoDe(ya), d.ubicacion, d.descripcion, d.tipologia || null,
+    quien, ahora(ya), ahora(ya), d.fotos || null, d.recurrente || null);
+  const t = q.porId.get(r.lastInsertRowid);
+  ultimoAviso.set(t.id, Date.now());
+  log(`Nuevo trabajo #${t.id} (${t.ubicacion}) ${d.recurrente ? 'de una tarea recurrente' : `creado por ${quien}`}`);
+  eventoTrabajo('nuevo', t);
+  return t;
+}
+
+// ---------------------------------------------------------------- Tareas recurrentes
+const Recurrentes = require('./public/recurrentes.js');
+const qr = {
+  todas: db.prepare('SELECT * FROM recurrentes ORDER BY activa DESC, proxima, id'),
+  porId: db.prepare('SELECT * FROM recurrentes WHERE id = ?'),
+  insertar: db.prepare(`INSERT INTO recurrentes (ubicacion, descripcion, tipologia, programa, proxima, creado_por, creado_en, actualizado_en)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+  actualizar: db.prepare('UPDATE recurrentes SET ubicacion = ?, descripcion = ?, tipologia = ?, programa = ?, proxima = ?, omitida = NULL, actualizado_en = ? WHERE id = ?'),
+  activar: db.prepare('UPDATE recurrentes SET activa = ?, proxima = ?, omitida = NULL, actualizado_en = ? WHERE id = ?'),
+  borrar: db.prepare('DELETE FROM recurrentes WHERE id = ?'),
+  vencidas: db.prepare('SELECT * FROM recurrentes WHERE activa = 1 AND proxima <= ? ORDER BY proxima, id'),
+  ponerProxima: db.prepare('UPDATE recurrentes SET proxima = ? WHERE id = ?'),
+  creada: db.prepare('UPDATE recurrentes SET ultima = ?, ultimo_trabajo = ?, omitida = NULL WHERE id = ?'),
+  omitir: db.prepare('UPDATE recurrentes SET omitida = ? WHERE id = ?'),
+  sinCoger: db.prepare("SELECT id FROM trabajos WHERE recurrente = ? AND estado = 'Pendiente' ORDER BY id DESC LIMIT 1"),
+};
+const recurrente = (r) => r && { ...r, programa: JSON.parse(r.programa) };
+const proximaDe = (programa, desde) => Recurrentes.proxima(programa, config.turnos, desde);
+function avisarRecurrentes() {
+  difundir({ tipo: 'recurrentes' }, (c) => esAdmin(c.sesion));
+}
+/** Crea los trabajos de las tareas a las que les ha llegado la hora. Si el servidor estuvo apagado,
+    sale uno solo por tarea en cuanto arranca, no uno por cada vez que se perdió. */
+function revisarRecurrentes() {
+  try {
+    const ya = new Date();
+    const lista = qr.vencidas.all(ahora(ya)).map(recurrente);
+    for (const r of lista) {
+      qr.ponerProxima.run(proximaDe(r.programa, ya), r.id);  // lo primero, para que nunca salga dos veces
+      const sinCoger = qr.sinCoger.get(r.id);
+      if (sinCoger) {  // la anterior sigue en la lista y se sigue avisando: no se repite
+        qr.omitir.run(r.proxima, r.id);
+        log(`Tarea recurrente #${r.id} (${r.ubicacion}): no se crea otra, el trabajo #${sinCoger.id} sigue pendiente`);
+        continue;
+      }
+      const t = crearTrabajo({ ...r, recurrente: r.id }, r.creado_por, ya);
+      qr.creada.run(t.creado_en, t.id, r.id);
+    }
+    if (lista.length) avisarRecurrentes();
+  } catch (e) {
+    log('Error en las tareas recurrentes:', e.message);
+  }
+}
+// Al arrancar se recalculan las que aún no han vencido, por si han cambiado las horas de los turnos en config.json
+for (const r of qr.todas.all().map(recurrente)) {
+  if (r.activa && !(r.proxima && r.proxima <= ahora())) qr.ponerProxima.run(proximaDe(r.programa), r.id);
+}
+
 // ---------------------------------------------------------------- HTTP helpers
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -590,6 +667,7 @@ async function api(req, res, url) {
       tipologias: config.tipologias,
       estados: ESTADOS,
       turnos: config.turnos.map((t) => t.nombre),
+      horasTurnos: config.turnos,
       codigoTecnicos: !!config.codigoTecnicos,
       iosWifi: Array.isArray(config.iosWifi) ? config.iosWifi : [],
       servidor: ipsLocales().map((ip) => `http://${ip}:${config.puerto}`),
@@ -731,13 +809,8 @@ async function api(req, res, url) {
     if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
     if (tipologia && !config.tipologias.includes(tipologia)) tipologia = 'Varios';
     const conFotos = listaFotos(b.fotos);
-    const ya = new Date();
-    const r = q.insertar.run(config.departamento || 'Mantenimiento', fechaLocal(ya), turnoDe(ya), ubicacion, descripcion, tipologia || null, sesion.nombre, ahora(ya), ahora(ya), conFotos);
-    const t = q.porId.get(r.lastInsertRowid);
-    ultimoAviso.set(t.id, Date.now());
-    log(`Nuevo trabajo #${t.id} (${t.ubicacion}) creado por ${sesion.nombre}`);
-    if (b.predeterminado && qp.usar.run(ahora(ya), Number(b.predeterminado)).changes) avisarPredeterminados();
-    eventoTrabajo('nuevo', t);
+    const t = crearTrabajo({ ubicacion, descripcion, tipologia, fotos: conFotos }, sesion.nombre);
+    if (b.predeterminado && qp.usar.run(t.creado_en, Number(b.predeterminado)).changes) avisarPredeterminados();
     return responder(res, 201, t);
   }
 
@@ -953,7 +1026,55 @@ async function api(req, res, url) {
     return responder(res, 200, { ok: true });
   }
 
+  // --- Tareas recurrentes: solo el administrador las ve, las crea y las cambia
+  if (/^\/api\/recurrentes(\/|$)/.test(ruta)) exigirAdmin(sesion, 'Solo el administrador puede programar tareas recurrentes');
+  if (ruta === '/api/recurrentes' && m === 'GET') return responder(res, 200, qr.todas.all().map(recurrente));
+  if (ruta === '/api/recurrentes' && m === 'POST') {
+    const d = datosRecurrente(await leerCuerpo(req));
+    const ya = ahora();
+    const r = qr.insertar.run(d.ubicacion, d.descripcion, d.tipologia, JSON.stringify(d.programa), proximaDe(d.programa), sesion.nombre, ya, ya);
+    log(`Tarea recurrente #${r.lastInsertRowid} (${d.ubicacion}) creada por ${sesion.nombre}`);
+    avisarRecurrentes();
+    return responder(res, 201, recurrente(qr.porId.get(r.lastInsertRowid)));
+  }
+  const mR = ruta.match(/^\/api\/recurrentes\/(\d+)(\/activa)?$/);
+  if (mR) {
+    const id = Number(mR[1]);
+    const b = m === 'DELETE' ? null : await leerCuerpo(req);
+    const actual = recurrente(qr.porId.get(id));
+    if (!actual) throw new ErrorApi(404, 'Esa tarea recurrente ya no existe');
+    if (!mR[2] && m === 'PUT') {
+      const d = datosRecurrente(b);
+      qr.actualizar.run(d.ubicacion, d.descripcion, d.tipologia, JSON.stringify(d.programa), actual.activa ? proximaDe(d.programa) : null, ahora(), id);
+      log(`Tarea recurrente #${id} (${d.ubicacion}) editada por ${sesion.nombre}`);
+      avisarRecurrentes();
+      return responder(res, 200, recurrente(qr.porId.get(id)));
+    }
+    if (mR[2] && m === 'PUT') {  // activar o desactivar sin borrarla
+      qr.activar.run(b.activa ? 1 : 0, b.activa ? proximaDe(actual.programa) : null, ahora(), id);
+      log(`Tarea recurrente #${id} (${actual.ubicacion}) ${b.activa ? 'activada' : 'desactivada'} por ${sesion.nombre}`);
+      avisarRecurrentes();
+      return responder(res, 200, recurrente(qr.porId.get(id)));
+    }
+    if (!mR[2] && m === 'DELETE') {
+      qr.borrar.run(id);
+      log(`Tarea recurrente #${id} (${actual.ubicacion}) borrada por ${sesion.nombre}`);
+      avisarRecurrentes();
+      return responder(res, 200, { ok: true });
+    }
+  }
+
   throw new ErrorApi(404, 'Ruta no encontrada');
+}
+
+function datosRecurrente(b) {
+  const ubicacion = texto(b.ubicacion, 200);
+  const descripcion = texto(b.descripcion);
+  if (!ubicacion) throw new ErrorApi(400, 'Falta la ubicación');
+  if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
+  const { programa, error } = Recurrentes.revisar(b.programa, config.turnos);
+  if (error) throw new ErrorApi(400, error);
+  return { ubicacion, descripcion, tipologia: config.tipologias.includes(b.tipologia) ? b.tipologia : null, programa };
 }
 
 // Valida nombre, tipología y descripción, y no deja guardar el mismo trabajo con otro nombre
@@ -1053,6 +1174,7 @@ setInterval(() => {
 }, 25000);
 
 setInterval(revisarRecordatorios, 30000);
+setInterval(revisarRecurrentes, 10000);
 setInterval(copiaDiaria, 60 * 60000);
 setInterval(limpiarFotos, 24 * 3600 * 1000);
 
@@ -1069,6 +1191,7 @@ servidor.on('error', (e) => {
 servidor.listen(config.puerto, '0.0.0.0', () => {
   copiaDiaria();
   limpiarFotos();
+  revisarRecurrentes();
   const ips = ipsLocales();
   console.log('');
   console.log('  =====================================================');

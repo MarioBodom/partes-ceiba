@@ -48,6 +48,7 @@
   };
 
   // ------------------------------------------------------------ Datos de ejemplo (parecidos al Excel)
+  const RONDA = 'Ronda técnica: cuadros eléctricos, bombas de agua, ascensores y piscina.';
   function ejemplo() {
     const ya = Date.now();
     const hace = (min) => new Date(ya - min * 60000);
@@ -60,7 +61,7 @@
         id, departamento: 'Mantenimiento', fecha: fechaLocal(creado), turno: turnoDe(creado), ubicacion: o.ubic, descripcion: o.desc,
         tipologia: o.tipo || null, estado: o.estado || 'Pendiente', tecnico: o.tec || null, tecnico2: o.tec2 || null,
         observaciones: o.obs || null, creado_por: o.por || 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null,
-        pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, fotos: o.fotos || null, fotos_obs: o.fotosObs || null, relevos: null, actualizado_en: ahora(creado),
+        pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, fotos: o.fotos || null, fotos_obs: o.fotosObs || null, relevos: null, recurrente: o.recurrente || null, actualizado_en: ahora(creado),
       };
       if (tr.estado !== 'Pendiente') { const a = hace(o.creado - (o.acepta || 3)); tr.aceptado_en = ahora(a); tr.turno = turnoDe(a); }
       if (o.inicio != null) tr.hora_inicio = ahora(hace(o.inicio));
@@ -78,6 +79,11 @@
     t({ ubic: '311', desc: 'Cambio de dos luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Lionel', creado: D + 300, inicio: D + 290, fin: D + 270 });
     t({ ubic: 'Bioko', desc: 'Llevar rollo de impresora', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: D + 250, inicio: D + 245, fin: D + 238 });
     t({ ubic: '208', desc: 'Pintar marco de la puerta', tipo: 'Pintura', estado: 'Completado', tec: 'Maiuca', creado: D + 200, inicio: D + 150, fin: D + 60, pausaMin: 20, pausas: 1, obs: 'Pausado para atender una fuga en la 305' });
+    // Ronda del turno anterior, que salió sola al empezar ese turno
+    const min = new Date(ya).getHours() * 60 + new Date(ya).getMinutes();
+    const turnoAnterior = CONFIG.turnos.map((x) => { const [h, m] = x.desde.split(':').map(Number); return (min - h * 60 - m + D) % D; }).sort((a, b) => a - b)[1];
+    t({ ubic: 'Todo el hotel', desc: RONDA, tipo: 'Varios', estado: 'Completado', tec: 'Helder', creado: turnoAnterior, inicio: turnoAnterior - 10, fin: turnoAnterior - 55, obs: 'Todo OK', recurrente: 1 });
+    const ronda = lista[lista.length - 1];
     t({ ubic: 'Escalera de clientes', desc: 'Sustituir 6 luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Sana', creado: 200, inicio: 190, fin: 120 });
     t({ ubic: 'Piscina', desc: 'Reparar cama de piscina', tipo: 'Carpintería', estado: 'Completado', tec: 'Nelson', creado: 170, inicio: 160, fin: 110, obs: 'Todo OK' });
     t({ ubic: '113', desc: 'Limpiar rejilla del aire acondicionado', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: 150, inicio: 140, fin: 125 });
@@ -104,7 +110,18 @@
       ['Verificar a televisão', 'Electricidad', 'Verificar se a televisão liga, o comando e os canais.', 1, 1, 'Recepción'],
     ].map(([nombre, tipologia, descripcion, usos, hace, por]) => ({ id: ++pid, nombre, tipologia, descripcion, usos, ultimo_uso: dia(hace),
       creado_por: por || 'Joaquín', creado_en: dia(20), actualizado_en: dia(20) }));
-    return { trabajos: lista, seq: id, sesiones: {}, predeterminados: pred, seqPred: pid, sinonimos: null };
+    // Tareas recurrentes de ejemplo: los dos casos que pidió Joaquín y uno mensual
+    let rid = 0;
+    const recur = [
+      ['Todo el hotel', RONDA, 'Varios', { dias: 'todos', turnos: CONFIG.turnos.map((x) => x.nombre) }, ronda],
+      ['Fosa', 'Limpieza de la fosa.', 'Fontanería', { dias: 'semana', semana: [6], hora: '08:00' }],
+      ['Sala del generador', 'Revisar el generador: nivel de aceite, combustible y batería.', 'Electricidad', { dias: 'mes', diaMes: 1, hora: '09:00' }],
+    ].map(([ubicacion, descripcion, tipologia, prog, ultimo]) => {
+      const { programa } = Recurrentes.revisar(prog, CONFIG.turnos);
+      return { id: ++rid, ubicacion, descripcion, tipologia, programa, activa: 1, proxima: Recurrentes.proxima(programa, CONFIG.turnos), ultima: ultimo ? ultimo.creado_en : null,
+        ultimo_trabajo: ultimo ? ultimo.id : null, omitida: null, creado_por: 'Joaquín', creado_en: dia(5), actualizado_en: dia(5) };
+    });
+    return { trabajos: lista, seq: id, sesiones: {}, predeterminados: pred, seqPred: pid, sinonimos: null, recurrentes: recur, seqRec: rid };
   }
 
   class ErrorApi extends Error { constructor(status, m, vars) { super(m); this.status = status; this.vars = vars; } }
@@ -231,11 +248,11 @@
       if (rol && s.rol !== rol) throw new ErrorApi(403, 'No tienes permiso para esta acción');
     }
     const esAdmin = (s) => !!s && s.rol === 'responsable' && (!CONFIG.administradores.length || (s.admin === 1 && CONFIG.administradores.includes(s.nombre)));
-    function exigirAdmin(s) {
+    function exigirAdmin(s, mensaje = 'Solo el administrador puede crear o cambiar los trabajos predeterminados') {
       exigir(s, 'responsable');
-      if (!esAdmin(s)) throw new ErrorApi(403, 'Solo el administrador puede crear o cambiar los trabajos predeterminados');
+      if (!esAdmin(s)) throw new ErrorApi(403, mensaje);
     }
-    function crearTrabajo(b, quien) {
+    function crearTrabajo(b, quien, recurrente) {
       const ubicacion = texto(b.ubicacion, 200), descripcion = texto(b.descripcion);
       let tipologia = texto(b.tipologia, 60);
       if (!ubicacion) throw new ErrorApi(400, 'Falta la ubicación');
@@ -244,7 +261,7 @@
       const d = new Date();
       const t = { id: ++datos.seq, departamento: 'Mantenimiento', fecha: fechaLocal(d), turno: turnoDe(d), ubicacion, descripcion, tipologia: tipologia || null,
         estado: 'Pendiente', tecnico: null, tecnico2: null, observaciones: null, creado_por: quien, creado_en: ahora(d), aceptado_en: null, hora_inicio: null, hora_fin: null,
-        pausado_en: null, pausa_seg: 0, pausas: 0, fotos: listaFotos(b.fotos), fotos_obs: null, relevos: null, actualizado_en: ahora(d) };
+        pausado_en: null, pausa_seg: 0, pausas: 0, fotos: listaFotos(b.fotos), fotos_obs: null, relevos: null, recurrente: recurrente || null, actualizado_en: ahora(d) };
       datos.trabajos.push(t);
       ultimoAviso.set(t.id, Date.now());
       const p = b.predeterminado && datos.predeterminados.find((x) => x.id === Number(b.predeterminado));
@@ -305,6 +322,32 @@
       return { ...copia(t), pausados: otros.map((x) => x.id) };
     }
 
+    // Tareas recurrentes (igual que server.js; usa recurrentes.js, que la vista previa carga antes)
+    const proximaDe = (programa) => Recurrentes.proxima(programa, CONFIG.turnos);
+    const recurOrdenadas = () => datos.recurrentes.slice().sort((a, b) => b.activa - a.activa || String(a.proxima).localeCompare(String(b.proxima)) || a.id - b.id).map(copia);
+    function avisarRecurrentes() { difundir({ tipo: 'recurrentes' }, (c) => esAdmin(c.sesion)); cambio(); }
+    function datosRecurrente(b) {
+      const ubicacion = texto(b.ubicacion, 200), descripcion = texto(b.descripcion);
+      if (!ubicacion) throw new ErrorApi(400, 'Falta la ubicación');
+      if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
+      const { programa, error } = Recurrentes.revisar(b.programa, CONFIG.turnos);
+      if (error) throw new ErrorApi(400, error);
+      return { ubicacion, descripcion, tipologia: CONFIG.tipologias.includes(b.tipologia) ? b.tipologia : null, programa };
+    }
+    /** Le ha llegado la hora. Devuelve el trabajo creado, o null si la anterior sigue pendiente. */
+    function sale(r) {
+      const cuando = r.proxima;
+      r.proxima = proximaDe(r.programa);
+      if (datos.trabajos.some((t) => t.recurrente === r.id && t.estado === 'Pendiente')) { r.omitida = cuando; avisarRecurrentes(); return null; }
+      const t = crearTrabajo(r, r.creado_por, r.id);
+      Object.assign(r, { ultima: t.creado_en, ultimo_trabajo: t.id, omitida: null });
+      avisarRecurrentes();
+      return t;
+    }
+    const revisarRecurrentes = () => datos.recurrentes.filter((r) => r.activa && r.proxima && r.proxima <= ahora()).forEach(sale);
+    setInterval(revisarRecurrentes, 5000);
+    setTimeout(revisarRecurrentes, 1500);
+
     // Trabajos predeterminados (igual que server.js; usa parecidos.js, que la vista previa carga antes)
     const sinonimos = () => (datos.sinonimos == null ? Parecidos.SINONIMOS_DEFECTO : datos.sinonimos);
     const predOrdenados = () => datos.predeterminados.slice().sort((a, b) => b.usos - a.usos || a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })).map(copia);
@@ -323,7 +366,7 @@
       const s = token ? datos.sesiones[token] : undefined;
       if (ruta === '/api/config' && m === 'GET') {
         return { nombreHotel: CONFIG.nombreHotel, departamento: CONFIG.departamento, tecnicos: CONFIG.tecnicos, responsables: CONFIG.responsables,
-          administradores: CONFIG.administradores, maxFotos: 6, tipologias: CONFIG.tipologias, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
+          administradores: CONFIG.administradores, maxFotos: 6, tipologias: CONFIG.tipologias, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), horasTurnos: CONFIG.turnos, codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
       }
       if (ruta === '/api/login' && m === 'POST') {
         if (b.rol === 'responsable') {
@@ -475,6 +518,25 @@
         avisarPredeterminados();
         return { ok: true };
       }
+      if (/^\/api\/recurrentes(\/|$)/.test(ruta)) exigirAdmin(s, 'Solo el administrador puede programar tareas recurrentes');
+      if (ruta === '/api/recurrentes' && m === 'GET') return recurOrdenadas();
+      if (ruta === '/api/recurrentes' && m === 'POST') {
+        const d = datosRecurrente(b), ya = ahora();
+        const r = { id: ++datos.seqRec, ...d, activa: 1, proxima: proximaDe(d.programa), ultima: null, ultimo_trabajo: null, omitida: null, creado_por: s.nombre, creado_en: ya, actualizado_en: ya };
+        datos.recurrentes.push(r);
+        avisarRecurrentes();
+        return copia(r);
+      }
+      const mR = ruta.match(/^\/api\/recurrentes\/(\d+)(\/activa)?$/);
+      if (mR) {
+        const r = datos.recurrentes.find((x) => x.id === Number(mR[1]));
+        if (!r) throw new ErrorApi(404, 'Esa tarea recurrente ya no existe');
+        if (m === 'DELETE') { datos.recurrentes = datos.recurrentes.filter((x) => x !== r); avisarRecurrentes(); return { ok: true }; }
+        if (mR[2]) r.activa = b.activa ? 1 : 0; else Object.assign(r, datosRecurrente(b));
+        Object.assign(r, { proxima: r.activa ? proximaDe(r.programa) : null, omitida: null, actualizado_en: ahora() });
+        avisarRecurrentes();
+        return copia(r);
+      }
       throw new ErrorApi(404, 'Ruta no encontrada');
     }
 
@@ -529,6 +591,9 @@
       pendientes,
       conectados,
       alCambiar(f) { oyentes.push(f); },
+      /** Tareas recurrentes activas, y hacer como si a una le hubiera llegado la hora */
+      recurrentes: () => recurOrdenadas().filter((r) => r.activa),
+      llegaLaHora(id) { return copia(sale(datos.recurrentes.find((r) => r.id === id))); },
       crearTrabajoComoJoaquin(b) { return crearTrabajo(b, 'Joaquín'); },
       /** Hace una acción como si la hiciera ese técnico desde su móvil */
       comoTecnico(nombre, id, estado, observaciones) { return cambiarEstado(id, nombre, { estado, observaciones }); },

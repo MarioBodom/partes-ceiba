@@ -71,11 +71,17 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 1. En el PC del responsable, abre el navegador y entra en `http://IP-DEL-SERVIDOR:8085/responsable/` (la dirección azul del paso 4). **Guárdala en favoritos.**
 2. Entra con su nombre (Joaquín, Governancia, Recepción, Dirección, Lavandería, F&B o Cocina) y su PIN. El idioma se cambia con los botones **ES / PT**, al entrar o arriba.
     Al lado, **🌙 Oscuro / ☀️ Claro** cambia los colores de la pantalla. Cada equipo recuerda el suyo.
-    Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados y solo él puede exportar a Excel.
+    Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados, solo él programa las tareas recurrentes y solo él puede exportar a Excel.
 3. Qué puede hacer:
     - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
     - **Fotos:** al crear o corregir un trabajo se pueden añadir hasta 6 con **Añadir fotos** (en el PC también arrastrándolas o pegándolas con Ctrl+V; en el móvil, de la galería o con la cámara). En la lista sale 📷 con el número de fotos: al pulsarlo se ven en grande.
     - **Trabajos predeterminados:** arriba de la ventana de nuevo trabajo hay un buscador para elegir un trabajo que se repite (por ejemplo «Revisar aire acondicionado»). Rellena la descripción y la tipología; la ubicación se pone cada vez. La lista es la misma para todos los responsables. Solo el administrador ve **☆ Guardar como predeterminado**, que añade a la lista lo que ha escrito y avisa si ya existe uno igual o parecido, en español o en portugués (sin fijarse en tildes, mayúsculas ni sinónimos como «AC» = «ar condicionado»), y **Gestionar lista**, donde se editan, se borran, se juntan los repetidos y se cambian los sinónimos.
+    - **Tareas recurrentes (solo el administrador):** el botón **🗓️ Tareas recurrentes**, al lado de **+ Crear nuevo trabajo**, sirve para programar trabajos que se repiten, como una ronda técnica en cada turno o la limpieza de la fosa los sábados. Se configuran una vez y el trabajo se crea solo y avisa a los técnicos.
+        - **Días:** todos, los días de la semana que se elijan o un día al mes (en los meses más cortos, el último día).
+        - **Hora:** una vez por turno (sale al empezar cada turno elegido) o a una hora fija.
+        - Se puede partir de un trabajo predeterminado. En la lista se ve cuándo sale la próxima, y cada una se edita, se desactiva (para que no salga durante un tiempo) o se borra. Los trabajos que ya creó no cambian.
+        - **Si nadie ha aceptado la anterior, no se crea otra:** se sigue avisando de la que está pendiente y en la lista de tareas recurrentes sale una nota.
+        - Esos trabajos llevan la etiqueta **🗓️ Recurrente**. Por lo demás son como los otros.
     - **Lista de trabajos** con su estado, técnico y horas de inicio, fin y duración. Se actualiza sola en cuanto un técnico acepta, empieza, pausa o termina.
     - **Duración = tiempo trabajado sin contar las pausas.** En los trabajos en marcha va contando sola (⏱ en progreso, ⏸ en pausa) y debajo sale el tiempo que estuvo en pausa. Arriba a la derecha, **Tiempo trabajado** suma lo que se ve en la lista: eligiendo un técnico o un periodo se ve el total de ese técnico o de esos días.
     - **Observaciones de los técnicos:** salen debajo de la descripción, con sus fotos (📷). Si un técnico dejó el trabajo a medias, sale su nota con 🔁 y el trabajo va el primero de los pendientes.
@@ -141,6 +147,7 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 - La app mantiene una conexión permanente con el servidor mientras el técnico tiene la sesión iniciada. Cuando Joaquín crea un trabajo, el servidor se lo envía al instante a todos los técnicos conectados.
 - **Solo funciona dentro del WiFi del hotel** (la red de clientes vale, con el jardín amurallado del apartado 2). La app habla siempre con el servidor por el WiFi, aunque el móvil no haya pasado el portal o se le haya caducado. Fuera, la notificación fija pone «Sin conexión… Reintentando» y en cuanto vuelves al WiFi se reconecta sola. Si al reconectar hay trabajos pendientes que no habías visto, te avisa.
 - Si un trabajo sigue **Pendiente a los 10 minutos**, se vuelve a avisar («Sigue pendiente: …»), y así cada 10 minutos hasta que alguien lo coja. Se cambia en `config.json` → `"recordatorioMinutos"` (0 = desactivado).
+- Las **tareas recurrentes** las crea el servidor a su hora y avisan igual que un trabajo nuevo. Si el servidor estaba apagado a esa hora, salen en cuanto arranca, una sola vez por tarea.
 - Si el móvil se reinicia, la app vuelve a conectarse sola (no hace falta volver a entrar).
 - Si un técnico sale de la cobertura WiFi en una zona concreta del hotel (sótanos, cuartos de máquinas), recibirá el aviso en cuanto vuelva a tener WiFi.
 
@@ -154,7 +161,8 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 - **Cambiar técnicos, PIN, tipologías o turnos:** edita `config.json` con el Bloc de notas, guarda y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador.
   Al quitar a un técnico se le cierra la sesión en su móvil; sus trabajos antiguos conservan su nombre.
   Los nombres de los técnicos deben ir entre comillas y separados por comas, por ejemplo: `"tecnicos": ["Eusebio", "Helder", "Lionel", "Maiuca", "Nelson", "Sana", "Sene"]`.
-- **Responsables y administrador:** `"responsables"` es la lista de quienes entran en la web y `"administradores"` la de quienes, además, controlan los trabajos predeterminados y exportan a Excel. Un administrador tiene que estar en las dos listas.
+- **Responsables y administrador:** `"responsables"` es la lista de quienes entran en la web y `"administradores"` la de quienes, además, controlan los trabajos predeterminados, programan las tareas recurrentes y exportan a Excel. Un administrador tiene que estar en las dos listas.
+- **Horas de los turnos:** las de `"turnos"` son también las horas a las que salen las tareas recurrentes puestas «una vez por turno». Si se cambian, las tareas se ajustan solas al reiniciar el servidor.
 - **Registro:** `datos\servidor.log` guarda quién entra, quién acepta cada trabajo, etc. Sirve para revisar problemas.
 - **Mover el servidor a otro PC:** copia toda la carpeta `C:\PartesCeiba` (con `datos`), ejecuta allí el instalador y cambia la dirección del servidor en cada móvil (en la pantalla de entrada de la app → «cambiar»).
 - **Actualizar el servidor:** copia la carpeta `servidor` nueva encima de `C:\PartesCeiba` (sin borrar `datos` ni `node`) y ejecuta **`REINICIAR-SERVIDOR.bat`** como administrador. Los trabajos y las sesiones se conservan y los móviles se reconectan solos en unos segundos.

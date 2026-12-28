@@ -30,6 +30,13 @@
       Demo.appConectada(c.dataset.n, c.checked);
       if (c.checked) conApp.add(c.dataset.n); else conApp.delete(c.dataset.n);
     }));
+    q('#demo-rec').innerHTML = Demo.recurrentes().map((r) => `<div class="demo-fila"><div><b>${esc(r.ubicacion)}</b> · ${esc(r.descripcion)}</div><div class="demo-acc"><button class="btn" data-rec="${r.id}">Como si fuera la hora</button></div></div>`).join('')
+      || '<p class="demo-nota">No hay ninguna activa.</p>';
+    q('#demo-rec').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      const t = Demo.llegaLaHora(Number(b.dataset.rec));
+      if (t) Comun.toast(`Ha salido sola: trabajo #${t.id} (${t.ubicacion})`);
+      else Dialogo.aviso('No se ha creado otra porque la anterior sigue pendiente: nadie la ha aceptado todavía. Haz que un técnico la acepte y prueba otra vez.');
+    }));
     const abiertos = Demo.trabajos().filter((t) => t.estado !== 'Completado').sort((a, b) => a.id - b.id);
     const opciones = tecs.map((n) => `<option>${esc(n)}</option>`).join('');
     const soltar = (t) => `<button class="btn" data-id="${t.id}" data-e="Pendiente" data-tec="${esc(t.tecnico)}">lo deja para otro</button>`;

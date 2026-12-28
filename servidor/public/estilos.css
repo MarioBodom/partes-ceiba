@@ -230,6 +230,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (hover: none), (max-width: 700px) { .foto-mas small { display: none; } }
 /* Trabajo que un técnico dejó a medias para que lo siga otro */
 .chip-medias { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--pausa-solido); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+/* Trabajo que ha salido solo de una tarea recurrente */
+.chip-rec { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--azul-claro); color: var(--azul); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .relevo { background: var(--pausa-bg); border-left: 4px solid var(--pausa); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
 .relevo small { display: block; color: var(--gris); font-size: 13px; }
 .relevo p { margin: 6px 0 0; white-space: pre-wrap; }
