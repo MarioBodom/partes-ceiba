@@ -251,7 +251,7 @@ function pintar() {
 $('#btn-exportar').addEventListener('click', () => {
   const r = rangoFechas();
   const s = C.sesion();
-  location.href = `/api/exportar.csv?desde=${r.desde}&hasta=${r.hasta}&token=${encodeURIComponent(s.token)}`;
+  location.href = `/api/exportar.xlsx?desde=${r.desde}&hasta=${r.hasta}&token=${encodeURIComponent(s.token)}`;
 });
 
 // ------------------------------------------------------------ Modales

@@ -37,7 +37,7 @@ def guard(js):  # cierra </script> accidental
 resp_html = rd(f'{PUB}/responsable/index.html')
 resp_js = rd(f'{PUB}/responsable/responsable.js')
 resp_js = sub(resp_js, '!confirm(', '!await Dialogo.confirmar(', 5)
-resp_js = sub(resp_js, "location.href = `/api/exportar.csv?desde=${r.desde}&hasta=${r.hasta}&token=${encodeURIComponent(s.token)}`;", 'window.verCsv(r.desde, r.hasta);')
+resp_js = sub(resp_js, "location.href = `/api/exportar.xlsx?desde=${r.desde}&hasta=${r.hasta}&token=${encodeURIComponent(s.token)}`;", 'window.verCsv(r.desde, r.hasta);')
 web = f'''<!DOCTYPE html>
 <html lang="es">
 <head>

@@ -525,11 +525,8 @@ function servirEstatico(res, rel) {
   });
 }
 
-// ---------------------------------------------------------------- Exportar a Excel (CSV)
-function csvCelda(v) {
-  const s = v == null ? '' : String(v);
-  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+// ---------------------------------------------------------------- Exportar a Excel (.xlsx)
+const Xlsx = require('./xlsx');
 function hora(dt) {
   return dt ? dt.slice(11, 16) : '';
 }
@@ -538,28 +535,36 @@ function fechaEs(f) {
   const [a, m, d] = f.split('-');
   return `${d}/${m}/${a}`;
 }
-function exportarCsv(desde, hasta) {
+const COLUMNAS_EXCEL = [
+  { titulo: 'Nº de parte', ancho: 9, tipo: 'numero' },
+  { titulo: 'Fecha y hora de creación', ancho: 18, tipo: 'fecha' },
+  { titulo: 'Turno', ancho: 10, tipo: 'texto' },
+  { titulo: 'Nombre del Técnico', ancho: 18, tipo: 'texto' },
+  { titulo: 'Área / Ubicación', ancho: 22, tipo: 'texto' },
+  { titulo: 'Descripción del Trabajo', ancho: 42, tipo: 'texto' },
+  { titulo: 'Fecha y hora de inicio', ancho: 18, tipo: 'fecha' },
+  { titulo: 'Fecha y hora de fin', ancho: 18, tipo: 'fecha' },
+  { titulo: 'Estado', ancho: 13, tipo: 'texto' },
+  { titulo: 'Tipología', ancho: 14, tipo: 'texto' },
+  { titulo: 'Observaciones', ancho: 42, tipo: 'texto' },
+  { titulo: 'Duración (min)', ancho: 12, tipo: 'numero' },
+  { titulo: 'Pausas (min)', ancho: 12, tipo: 'numero' },
+];
+function exportarExcel(desde, hasta) {
   const filas = db
     .prepare('SELECT * FROM trabajos WHERE fecha >= ? AND fecha <= ? ORDER BY fecha, id')
     .all(desde, hasta);
-  const cab = ['Fecha', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Hora inicio', 'Hora final', 'Estado', 'Tipología', 'Observaciones',
-    'Duración (min)', 'Pausas (min)'];
-  const lineas = [cab.join(';')];
-  for (const t of filas) {
-    const tecnico = tecnicosDe(t).join('/');
+  return Xlsx.crear('Partes', COLUMNAS_EXCEL, filas.map((t) => {
     // Las notas de los que lo dejaron a medias van delante de las observaciones finales
     const obs = [...relevosDe(t).map((r) => `${r.tecnico} (${fechaEs(r.hora.slice(0, 10))} ${hora(r.hora)}): ${r.nota}`), t.observaciones].filter(Boolean).join(' | ');
     // Duración = tiempo trabajado sin contar las pausas (solo de los trabajos terminados)
     const tt = tiempos(t);
     const duracion = t.hora_fin && tt.trabajo != null ? Math.round(tt.trabajo / 60) : '';
     const pausas = t.hora_inicio && tt.pausa ? Math.round(tt.pausa / 60) : '';
-    lineas.push(
-      [fechaEs(t.fecha), t.turno, tecnico, t.ubicacion, t.descripcion, hora(t.hora_inicio), hora(t.hora_fin), t.estado, t.tipologia, obs, duracion, pausas]
-        .map(csvCelda)
-        .join(';')
-    );
-  }
-  return '﻿' + lineas.join('\r\n');
+    // Las habitaciones (208) van como número, para que Excel las ordene bien
+    const ubicacion = /^[1-9]\d{0,8}$/.test(t.ubicacion) ? Number(t.ubicacion) : t.ubicacion;
+    return [t.id, t.creado_en, t.turno, tecnicosDe(t).join('/'), ubicacion, t.descripcion, t.hora_inicio, t.hora_fin, t.estado, t.tipologia, obs, duracion, pausas];
+  }));
 }
 
 // ---------------------------------------------------------------- API
@@ -654,15 +659,15 @@ async function api(req, res, url) {
     return responder(res, 200, tecnicosConectados());
   }
 
-  if (ruta === '/api/exportar.csv' && m === 'GET') {
+  if (ruta === '/api/exportar.xlsx' && m === 'GET') {
     exigirAdmin(sesion, 'Solo el administrador puede exportar a Excel');
     const desde = url.searchParams.get('desde') || '0000-00-00';
     const hasta = url.searchParams.get('hasta') || '9999-99-99';
     res.writeHead(200, {
-      'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="partes_mantenimiento_${desde}_a_${hasta}.csv"`,
+      'Content-Type': Xlsx.TIPO,
+      'Content-Disposition': `attachment; filename="partes_mantenimiento_${desde}_a_${hasta}.xlsx"`,
     });
-    return res.end(exportarCsv(desde, hasta));
+    return res.end(exportarExcel(desde, hasta));
   }
 
   if (ruta === '/api/trabajos' && m === 'GET') {

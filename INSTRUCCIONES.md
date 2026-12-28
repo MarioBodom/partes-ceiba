@@ -81,7 +81,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
     - **Observaciones de los técnicos:** salen debajo de la descripción, con sus fotos (📷). Si un técnico dejó el trabajo a medias, sale su nota con 🔁 y el trabajo va el primero de los pendientes.
     - Arriba ve **qué técnicos están recibiendo avisos en ese momento** (🟢 app con avisos, 🟡 solo navegador, ⚪ desconectado).
     - Pulsando un trabajo puede **corregirlo**: cambiar el técnico, añadir un **compañero** (cuando lo hacen dos), cambiar el estado, el turno o las observaciones, o borrarlo.
-    - **Exportar a Excel (solo el administrador):** descarga los trabajos del periodo elegido con las mismas columnas del Excel actual (Fecha, Turno, Nombre del Técnico, Área / Ubicación, Descripción, Hora inicio, Hora final, Estado, Tipología, Observaciones) y dos más al final: **Duración (min)** sin pausas y **Pausas (min)**, en números para poder sumarlas en Excel.
+    - **Exportar a Excel (solo el administrador):** descarga en un archivo de Excel (`.xlsx`) los trabajos creados en el periodo elegido, uno por fila, con estas columnas: **Nº de parte** (el mismo que sale en la web), **Fecha y hora de creación**, Turno, Nombre del Técnico, Área / Ubicación, Descripción del Trabajo, **Fecha y hora de inicio**, **Fecha y hora de fin**, Estado, Tipología, Observaciones, **Duración (min)** sin pausas y **Pausas (min)**. Inicio y fin llevan también el día, para que se vea bien cuándo acaba un trabajo que dura varios días. Los que aún no han empezado o terminado salen con esa casilla vacía.
 
 Joaquín también puede abrir esa misma dirección desde su iPhone (dentro del WiFi del hotel) para ver y crear trabajos; lo único que no tendrá en el iPhone son los avisos con el móvil bloqueado.
 
