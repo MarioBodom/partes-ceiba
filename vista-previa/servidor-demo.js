@@ -481,14 +481,15 @@
     function filasCsv(desde, hasta) {
       const f = (x) => { if (!x) return ''; const [a, m, d] = x.split('-'); return `${d}/${m}/${a}`; };
       const h = (x) => (x ? x.slice(11, 16) : '');
+      const fh = (x) => (x ? `${f(x.slice(0, 10))} ${h(x)}` : '');
       const filas = datos.trabajos.filter((t) => t.fecha >= desde && t.fecha <= hasta).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id));
-      return [['Fecha', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Hora inicio', 'Hora final', 'Estado', 'Tipología', 'Observaciones', 'Duración (min)', 'Pausas (min)']]
+      return [['Nº de parte', 'Fecha y hora de creación', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Fecha y hora de inicio', 'Fecha y hora de fin', 'Estado', 'Tipología', 'Observaciones', 'Duración (min)', 'Pausas (min)']]
         .concat(filas.map((t) => {
           const tt = tiempos(t);
           const dur = t.hora_fin && tt.trabajo != null ? Math.round(tt.trabajo / 60) : '';
           const pau = t.hora_inicio && tt.pausa ? Math.round(tt.pausa / 60) : '';
-          const obs = [...relevosDe(t).map((r) => `${r.tecnico} (${f(r.hora.slice(0, 10))} ${h(r.hora)}): ${r.nota}`), t.observaciones].filter(Boolean).join(' | ');
-          return [f(t.fecha), t.turno, tecnicosDe(t).join('/'), t.ubicacion, t.descripcion, h(t.hora_inicio), h(t.hora_fin), t.estado, t.tipologia, obs, dur, pau]
+          const obs = [...relevosDe(t).map((r) => `${r.tecnico} (${fh(r.hora)}): ${r.nota}`), t.observaciones].filter(Boolean).join(' | ');
+          return [t.id, fh(t.creado_en), t.turno, tecnicosDe(t).join('/'), t.ubicacion, t.descripcion, fh(t.hora_inicio), fh(t.hora_fin), t.estado, t.tipologia, obs, dur, pau]
             .map((v) => (v == null ? '' : String(v)));
         }));
     }

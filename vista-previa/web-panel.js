@@ -54,7 +54,7 @@
     const csv = Demo.exportarCsv(desde, hasta);
     const filas = Demo.filasCsv(desde, hasta);
     const m = q('#demo-csv');
-    m.querySelector('.demo-tabla').innerHTML = `<table><thead><tr>${filas[0].map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${filas.slice(1).map((f) => `<tr>${f.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="10">Sin trabajos en el periodo</td></tr>'}</tbody></table>`;
+    m.querySelector('.demo-tabla').innerHTML = `<table><thead><tr>${filas[0].map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${filas.slice(1).map((f) => `<tr>${f.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="13">Sin trabajos en el periodo</td></tr>'}</tbody></table>`;
     m.classList.remove('oculto');
     q('#demo-copiar').onclick = async () => {
       try { await navigator.clipboard.writeText(csv); Comun.toast('Copiado. Pégalo en Excel.'); } catch { Comun.toast('No se ha podido copiar'); }
