@@ -117,6 +117,10 @@
   .rc-op small { opacity: .8; }
   .rc-op input:checked + span { background: var(--azul-solido); border-color: var(--azul-solido); color: #fff; font-weight: 600; }
   .rc-op input:focus-visible + span { outline: 3px solid #f2b632; outline-offset: 2px; }
+  /* Urgencia: los mismos botones, con el color de cada una al elegirla */
+  .rc-op input:checked + [data-urg="Baja"] { background: var(--gris-solido); border-color: var(--gris-solido); }
+  .rc-op input:checked + [data-urg="Media"] { background: #e0b400; border-color: #e0b400; color: #2b2100; }
+  .rc-op input:checked + [data-urg="Alta"] { background: var(--pendiente-solido); border-color: var(--pendiente-solido); }
   .rc-resumen { background: var(--azul-claro); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
   .rc-resumen b { display: block; }
   .rc-cuando { font-size: 14px; font-weight: 600; margin: 4px 0 2px; }
@@ -212,6 +216,16 @@
         <label for="f-tecnico" data-t>Técnico</label>
         <select id="f-tecnico"><option value="" data-t>Todos</option></select>
       </div>
+      <div class="campo">
+        <label for="f-urgencia" data-t>Urgencia</label>
+        <select id="f-urgencia">
+          <option value="" data-t>Todas</option>
+          <option value="Alta" data-t>Alta</option>
+          <option value="Media" data-t>Media</option>
+          <option value="Baja" data-t>Baja</option>
+          <option value="ninguna" data-t>Sin clasificar</option>
+        </select>
+      </div>
       <button id="btn-exportar" class="btn oculto" title="Descarga los trabajos del periodo en un archivo que abre Excel" data-t-title>⬇ <span data-t>Exportar a Excel</span></button>
     </div>
 
@@ -219,7 +233,7 @@
 
     <table>
       <thead>
-        <tr><th>#</th><th data-t>Fecha</th><th data-t>Turno</th><th data-t>Ubicación</th><th data-t>Descripción</th><th data-t>Tipología</th><th data-t>Técnico</th><th data-t>Estado</th><th data-t>Inicio</th><th data-t>Fin</th><th data-t>Duración</th></tr>
+        <tr><th>#</th><th data-t>Fecha</th><th data-t>Turno</th><th data-t>Ubicación</th><th data-t>Descripción</th><th data-t>Tipología</th><th data-t>Urgencia</th><th data-t>Técnico</th><th data-t>Estado</th><th data-t>Inicio</th><th data-t>Fin</th><th data-t>Duración</th></tr>
       </thead>
       <tbody id="tabla"></tbody>
     </table>

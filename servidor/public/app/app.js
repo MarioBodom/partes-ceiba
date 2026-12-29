@@ -269,7 +269,7 @@ function tarjeta(t) {
     <div class="fila"><span class="ubic">${C.esc(t.ubicacion)}</span><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span></div>
     <div class="desc">${C.esc(t.descripcion)}</div>
     ${C.aMedias(t) ? `<div class="medias">${C.chipAMedias(t)} ${T('Lo empezó {t}', { t: C.esc(C.tecnicosDe(t).join(', ')) })}</div>` : ''}
-    <div class="meta"><span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(T(t.tipologia))}</span>` : ''}${C.chipRecurrente(t)}${C.chipFotos(t)}${quien}${crono(t)}</div>
+    <div class="meta">${C.chipUrgencia(t, true)}<span>🕒 ${C.fecha(t.fecha)} ${C.hora(t.creado_en)}</span>${t.tipologia ? `<span class="chip">${C.esc(T(t.tipologia))}</span>` : ''}${C.chipRecurrente(t)}${C.chipFotos(t)}${quien}${crono(t)}</div>
   </div>`;
 }
 
@@ -429,6 +429,7 @@ async function pintarDetalle() {
     ['Fecha', `<div class="val">${T('{f} · creado a las {h}', { f: C.fecha(t.fecha), h: C.hora(t.creado_en) })}${turno}</div>`],
     ['Técnico', `<div class="val">${C.esc(tecnico)}</div>`],
     ['Estado', `<div class="val"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span> ${C.chipAMedias(t)} ${C.chipRecurrente(t)}</div>`],
+    ...(t.urgencia ? [['Urgencia', `<div class="val">${C.chipUrgencia(t)}</div>`]] : []),
     ['Descripción', `<div class="val">${C.esc(t.descripcion)}</div>`],
   ];
   if (t.fotos) datos.push(['Fotos', C.miniaturas(t.fotos)]);

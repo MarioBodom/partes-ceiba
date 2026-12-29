@@ -72,7 +72,7 @@ web = f'''<!DOCTYPE html>
 <script>{guard(tema)}</script>
 </head>
 <body>
-<div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. PIN de Joaquín (administrador): <b>4321</b> · Los demás responsables: <b>1234</b></div>
+<div class="demo-barra">Vista previa con datos de ejemplo: no está conectada al servidor del hotel. PIN de Joaquín y Dirección (administradores): <b>4321</b> · Los demás responsables: <b>1234</b></div>
 {body(resp_html)}
 <button id="demo-abrir" class="demo-flot">Simular técnicos y hora</button>
 <aside id="demo-panel" class="demo-panel oculto" aria-label="Simular técnicos y hora">
@@ -98,7 +98,7 @@ web = f'''<!DOCTYPE html>
 <script>{guard(parecidos)}</script>
 <script>{guard(recurrentes)}</script>
 <script>{guard(servidor)}
-window.Demo = crearServidorDemo('demo_partes_web_v7');
+window.Demo = crearServidorDemo('demo_partes_web_v8');
 const fetchOriginal = window.fetch;
 window.fetch = (u, i) => (String(u).startsWith('/api/') ? Demo.fetch(u, i) : fetchOriginal(u, i));
 window.WebSocket = Demo.WS;
