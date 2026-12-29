@@ -206,7 +206,7 @@ setInterval(() => { if (trabajos.some((t) => t.hora_inicio && !t.hora_fin)) pint
 // Observaciones en la lista: lo que dejó cada técnico que lo soltó a medias y las finales, con sus fotos
 function notas(t) {
   const linea = (quien, txt, ids) => `<br><small style="color:var(--gris)">${quien} ${C.esc(txt)}</small>${ids ? ` <button class="ver-fotos" data-fotos="${ids}" title="${T('Ver las fotos')}">${C.chipFotos({ fotos: ids })}</button>` : ''}`;
-  return C.relevosDe(t).map((r) => linea(`🔁 ${C.esc(r.tecnico)}:`, r.nota, r.fotos)).join('')
+  return C.relevosDe(t).map((r) => linea(`🔁 ${C.esc(r.tecnico)}:`, C.textoObs(r.nota), r.fotos)).join('')
     + (t.observaciones || t.fotos_obs ? linea(T('Obs.:'), C.textoObs(t.observaciones), t.fotos_obs) : '');
 }
 function celdaTecnico(t) {
@@ -716,8 +716,13 @@ let alCambiarRecur = null;  // recarga la pantalla si está abierta
 const turnosConHora = () => config.horasTurnos || [];
 const enLista = (l) => (l.length > 1 ? l.slice(0, -1).join(', ') + T(' y ') + l.at(-1) : l.join(''));
 function textoDias(p) {
-  if (p.dias === 'semana') return p.semana.length === 7 ? T('Todos los días') : T('Cada semana: {d}', { d: enLista(p.semana.map((n) => T(Recurrentes.DIAS[n - 1]).toLowerCase())) });
-  if (p.dias === 'mes') return T('Cada mes, el día {n}', { n: p.diaMes });
+  const cada = p.cada || 1;
+  const dias = enLista(p.semana.map((n) => T(Recurrentes.DIAS[n - 1]).toLowerCase()));
+  if (p.dias === 'semana') return p.semana.length === 7 ? T('Todos los días') : cada === 1 ? T('Cada semana: {d}', { d: dias }) : T('Cada {n} semanas: {d}', { n: cada, d: dias });
+  if (p.dias === 'mes') {
+    if (cada === 12) return T('Cada año, el {f}', { f: C.fecha(p.inicio).slice(0, 5) });
+    return cada === 1 ? T('Cada mes, el día {n}', { n: p.diaMes }) : T('Cada {m} meses, el día {n}', { m: cada, n: p.diaMes });
+  }
   return T('Todos los días');
 }
 function textoHoras(p) {
@@ -738,13 +743,22 @@ $('#btn-recurrentes').addEventListener('click', gestionarRecurrentes);
 function gestionarRecurrentes() {
   let recur = [];
   abrirModal(`
-    <h2>${T('Tareas recurrentes')}</h2>
-    <p class="pd-sub">${T('Cada una crea sola su trabajo el día y a la hora que pongas, y avisa a los técnicos como cualquier trabajo nuevo.')}</p>
+    <h2 id="rc-titulo"></h2>
     <div id="m-error" class="error oculto"></div>
-    <div class="pd-gbar"><button class="btn btn-primario" id="rc-nueva">+ ${T('Nueva tarea recurrente')}</button></div>
     <div id="rc-form"></div>
-    <ul class="pd-glista" id="rc-lista"></ul>
-    <div class="botones"><button class="btn" id="rc-cerrar">${T('Cerrar')}</button></div>`, '760px');
+    <div id="rc-ver">
+      <p class="pd-sub">${T('Cada una crea sola su trabajo el día y a la hora que pongas, y avisa a los técnicos como cualquier trabajo nuevo.')}</p>
+      <div class="pd-gbar"><button class="btn btn-primario" id="rc-nueva">+ ${T('Nueva tarea recurrente')}</button></div>
+      <ul class="pd-glista" id="rc-lista"></ul>
+      <div class="botones"><button class="btn" id="rc-cerrar">${T('Cerrar')}</button></div>
+    </div>`, '760px');
+  // El formulario ocupa el sitio de la lista: solo se ve uno de los dos
+  const ver = (titulo, form = '') => {
+    $('#rc-titulo').textContent = titulo;
+    $('#rc-form').innerHTML = form;
+    $('#rc-ver').classList.toggle('oculto', !!form);
+  };
+  ver(T('Tareas recurrentes'));
   $('#rc-cerrar').onclick = cerrarModal;
   $('#rc-nueva').onclick = () => formulario(null);
   alCambiarRecur = () => {
@@ -755,8 +769,7 @@ function gestionarRecurrentes() {
 
   async function cargarLista() {
     try { recur = await C.api('GET', '/api/recurrentes'); } catch (e) { return errorModal(e.message); }
-    // Con una abierta para editar no se repinta, para no perder lo escrito
-    if ($('#rc-lista') && !document.querySelector('#rc-lista .pd-panel')) pintarLista();
+    if ($('#rc-lista')) pintarLista();
   }
   function pintarLista() {
     $('#rc-lista').innerHTML = recur.length ? recur.map((r) => `<li class="pd-gitem ${r.activa ? '' : 'rc-inactiva'}" data-id="${r.id}">
@@ -765,10 +778,9 @@ function gestionarRecurrentes() {
           <div class="d">${C.esc(r.descripcion)}</div>
           <div class="rc-cuando">🗓️ ${textoDias(r.programa)} · 🕒 ${C.esc(textoHoras(r.programa))}</div>
           <small>${r.activa ? (r.proxima ? T('Próxima: {c}', { c: textoCuando(r.proxima) }) : T('Sin próxima fecha: revisa los turnos')) : `⏸️ ${T('Desactivada: no sale hasta que la actives')}`}${r.ultima ? ` · ${T('Última: {c} (#{id})', { c: C.fechaHora(r.ultima), id: r.ultimo_trabajo })}` : ''}</small>
-          ${r.omitida ? `<div class="rc-omitida">${T('La de {c} no se ha creado porque la anterior sigue pendiente.', { c: C.fechaHora(r.omitida) })}</div>` : ''}</div>
+          ${r.omitida ? `<div class="rc-omitida">${T('La de {c} no se ha creado porque la anterior sigue pendiente. Se ha vuelto a avisar.', { c: C.fechaHora(r.omitida) })}</div>` : ''}</div>
         <div class="pd-gacc"><button class="btn" data-ed>${T('Editar')}</button><button class="btn" data-ac>${r.activa ? T('Desactivar') : T('Activar')}</button><button class="btn btn-rojo" data-bo>${T('Borrar')}</button></div>
-      </div>
-      <div class="pd-gextra"></div></li>`).join('') : `<li class="pd-gitem">${T('Aún no hay tareas recurrentes. Pulsa «+ Nueva tarea recurrente».')}</li>`;
+      </div></li>`).join('') : `<li class="pd-gitem">${T('Aún no hay tareas recurrentes. Pulsa «+ Nueva tarea recurrente».')}</li>`;
   }
   $('#rc-lista').addEventListener('click', (e) => {
     const b = e.target.closest('.pd-gacc button');
@@ -778,12 +790,11 @@ function gestionarRecurrentes() {
     else if ('ac' in b.dataset) activar(r);
     else borrar(r);
   });
-  const cerrarFormulario = () => { $('#rc-form').innerHTML = ''; pintarLista(); };
+  const cerrarFormulario = () => { errorModal(''); ver(T('Tareas recurrentes')); };
 
   async function activar(r) {
     try {
       await C.api('PUT', `/api/recurrentes/${r.id}/activa`, { activa: !r.activa });
-      cerrarFormulario();
       await cargarLista();
       C.toast(r.activa ? T('Tarea desactivada: no saldrá hasta que la actives.') : T('Tarea activada.'));
     } catch (e) { errorModal(e.message); }
@@ -792,7 +803,6 @@ function gestionarRecurrentes() {
     if (!confirm(T('¿Borrar la tarea recurrente de «{u}»? No saldrá más. Los trabajos que ya creó no cambian.', { u: r.ubicacion }))) return;
     try {
       await C.api('DELETE', '/api/recurrentes/' + r.id);
-      cerrarFormulario();
       await cargarLista();
       C.toast(T('Tarea recurrente borrada.'));
     } catch (e) { errorModal(e.message); }
@@ -800,13 +810,12 @@ function gestionarRecurrentes() {
 
   // Nueva (r null) o editar
   function formulario(r) {
-    cerrarFormulario();
     errorModal('');
     const hayTurnos = turnosConHora().length > 0;
-    const p = r ? r.programa : { dias: 'todos', semana: [], diaMes: 1, hora: hayTurnos ? null : '08:00', turnos: turnosConHora().map((t) => t.nombre) };
-    const donde = r ? $(`#rc-lista [data-id="${r.id}"] .pd-gextra`) : $('#rc-form');
-    const op = (tipo, nombre, valor, txt, on) => `<label class="rc-op"><input type="${tipo}" name="${nombre}" value="${C.esc(valor)}" ${on ? 'checked' : ''}><span>${txt}</span></label>`;
-    donde.innerHTML = `<div class="pd-panel" id="rc-panel">
+    const p = r ? r.programa : { dias: 'todos', cada: 1, semana: [], diaMes: 1, hora: hayTurnos ? null : '08:00', turnos: turnosConHora().map((t) => t.nombre) };
+    const frec = `${p.dias}-${p.cada || 1}`;
+    const op = (nombre, valor, txt, on) => `<label class="rc-op"><input type="checkbox" name="${nombre}" value="${C.esc(valor)}" ${on ? 'checked' : ''}><span>${txt}</span></label>`;
+    ver(r ? T('Editar tarea recurrente') : T('Nueva tarea recurrente'), `
       ${predet.length ? `<div class="campo"><label for="rc-pred">${T('Rellenar con un predeterminado (opcional)')}</label>
         <select id="rc-pred"><option value="">${T('— Ninguno —')}</option>${predet.map((x) => `<option value="${x.id}">${C.esc(x.nombre)}</option>`).join('')}</select></div>` : ''}
       <div class="dos">
@@ -814,32 +823,38 @@ function gestionarRecurrentes() {
         <div class="campo"><label for="rc-tipo">${T('Tipología')}</label><select id="rc-tipo">${opciones(config.tipologias, r ? r.tipologia : '', T('— Sin indicar —'), true)}</select></div>
       </div>
       <div class="campo"><label for="rc-desc">${T('Descripción')}</label><textarea id="rc-desc" placeholder="${T('¿Qué hay que hacer?')}">${r ? C.esc(r.descripcion) : ''}</textarea></div>
-      <fieldset class="rc-ops"><legend>${T('¿Qué días?')}</legend>
-        ${op('radio', 'rc-dias', 'todos', T('Todos los días'), p.dias === 'todos')}${op('radio', 'rc-dias', 'semana', T('Días de la semana'), p.dias === 'semana')}${op('radio', 'rc-dias', 'mes', T('Un día al mes'), p.dias === 'mes')}</fieldset>
-      <fieldset class="rc-ops rc-sub" id="rc-semana" aria-label="${T('Días de la semana')}">${Recurrentes.DIAS.map((d, i) => op('checkbox', 'rc-sem', i + 1, T(d), p.semana.includes(i + 1))).join('')}</fieldset>
-      <div class="campo" id="rc-mes"><label for="rc-dm">${T('Día del mes')}</label><input id="rc-dm" class="rc-corto" type="number" min="1" max="31" value="${p.diaMes || 1}">
-        <small style="color:var(--gris)">${T('En los meses más cortos sale el último día.')}</small></div>
-      <fieldset class="rc-ops"><legend>${T('¿A qué hora?')}</legend>
-        ${hayTurnos ? op('radio', 'rc-modo', 'turnos', T('Una vez por turno'), !p.hora) : ''}${op('radio', 'rc-modo', 'hora', T('A una hora fija'), !!p.hora)}</fieldset>
-      <fieldset class="rc-ops rc-sub" id="rc-turnos" aria-label="${T('Turnos')}">${turnosConHora().map((t) => op('checkbox', 'rc-tur', t.nombre, `${C.esc(T(t.nombre))} <small>${C.esc(t.desde)}</small>`, p.hora || p.turnos.includes(t.nombre))).join('')}</fieldset>
-      <div class="campo" id="rc-hora"><label for="rc-h">${T('Hora')}</label><input id="rc-h" class="rc-corto" type="time" value="${p.hora || '08:00'}"></div>
+      <div class="dos">
+        <div class="campo"><label for="rc-frec">${T('Frecuencia')}</label><select id="rc-frec">${Recurrentes.FRECUENCIAS.map((f) => `<option value="${f.id}" ${f.id === frec ? 'selected' : ''}>${T(f.nombre)}</option>`).join('')}</select></div>
+        <fieldset class="rc-ops" id="rc-semana"><legend>${T('Días de la semana')}</legend>${Recurrentes.DIAS.map((d, i) => op('rc-sem', i + 1, `<abbr title="${T(d)}">${T(d).slice(0, 3)}</abbr>`, p.semana.includes(i + 1))).join('')}</fieldset>
+        <div class="campo" id="rc-mes"><label for="rc-dm">${T('Día del mes')}</label><input id="rc-dm" type="number" min="1" max="31" value="${p.diaMes || 1}"></div>
+        <div class="campo" id="rc-inicio"><label for="rc-ini">${T('Primera vez')}</label><input id="rc-ini" type="date" value="${p.inicio || C.haceDias(-1)}"></div>
+      </div>
+      <div class="dos">
+        <div class="campo"><label for="rc-modo">${T('Hora')}</label><select id="rc-modo">${hayTurnos ? `<option value="turnos">${T('Una vez por turno')}</option>` : ''}<option value="hora" ${p.hora ? 'selected' : ''}>${T('A una hora fija')}</option></select></div>
+        <fieldset class="rc-ops" id="rc-turnos"><legend>${T('Turnos')}</legend>${turnosConHora().map((t) => op('rc-tur', t.nombre, `${C.esc(T(t.nombre))} <small>${C.esc(t.desde)}</small>`, p.hora || p.turnos.includes(t.nombre))).join('')}</fieldset>
+        <div class="campo" id="rc-hora"><label for="rc-h">${T('Sale a las')}</label><input id="rc-h" type="time" value="${p.hora || '08:00'}"></div>
+      </div>
       <div class="rc-resumen" id="rc-resumen" aria-live="polite"></div>
-      <div class="botones"><button class="btn" id="rc-cancelar">${T('Cancelar')}</button><button class="btn btn-primario" id="rc-guardar">${T('Guardar')}</button></div></div>`;
-    const panel = $('#rc-panel');
-    const marcado = (n) => panel.querySelector(`input[name="${n}"]:checked`).value;
+      <div class="botones"><button class="btn" id="rc-cancelar">${T('Cancelar')}</button><button class="btn btn-primario" id="rc-guardar">${T('Guardar')}</button></div>`);
+    const panel = $('#rc-form');
     const marcados = (n) => [...panel.querySelectorAll(`input[name="${n}"]:checked`)].map((x) => x.value);
-    const programa = () => ({ dias: marcado('rc-dias'), semana: marcados('rc-sem'), diaMes: $('#rc-dm').value,
-      hora: marcado('rc-modo') === 'hora' ? $('#rc-h').value : null, turnos: marcados('rc-tur') });
+    const programa = () => {
+      const [dias, cada] = $('#rc-frec').value.split('-');
+      return { dias, cada: Number(cada), semana: marcados('rc-sem'), diaMes: $('#rc-dm').value, inicio: $('#rc-ini').value,
+        hora: $('#rc-modo').value === 'hora' ? $('#rc-h').value : null, turnos: marcados('rc-tur') };
+    };
     // Enseña solo lo que hace falta y cuándo saldría
     function actualizar() {
-      $('#rc-semana').classList.toggle('oculto', marcado('rc-dias') !== 'semana');
-      $('#rc-mes').classList.toggle('oculto', marcado('rc-dias') !== 'mes');
-      $('#rc-turnos').classList.toggle('oculto', marcado('rc-modo') !== 'turnos');
-      $('#rc-hora').classList.toggle('oculto', marcado('rc-modo') !== 'hora');
+      const f = Recurrentes.FRECUENCIAS.find((x) => x.id === $('#rc-frec').value);
+      $('#rc-semana').classList.toggle('oculto', f.id !== 'semana-1');
+      $('#rc-mes').classList.toggle('oculto', f.id !== 'mes-1');
+      $('#rc-inicio').classList.toggle('oculto', !f.inicio);
+      $('#rc-turnos').classList.toggle('oculto', $('#rc-modo').value !== 'turnos');
+      $('#rc-hora').classList.toggle('oculto', $('#rc-modo').value !== 'hora');
       const { programa: x, error } = Recurrentes.revisar(programa(), turnosConHora());
-      $('#rc-resumen').innerHTML = error ? T(error) : `<b>${textoDias(x)} · ${C.esc(textoHoras(x))}</b>${T('Próxima: {c}', { c: textoCuando(Recurrentes.proxima(x, turnosConHora())) })}`;
+      $('#rc-resumen').innerHTML = error ? T(error) : `<b>${textoDias(x)} · ${C.esc(textoHoras(x))}</b>${T('Próximas: {c}', { c: Recurrentes.proximas(x, turnosConHora(), 3).map(textoCuando).join(' · ') })}`;
     }
-    panel.addEventListener('input', actualizar);
+    panel.oninput = actualizar;
     actualizar();
     if ($('#rc-pred')) $('#rc-pred').onchange = () => {
       const x = predPorId($('#rc-pred').value);
@@ -848,14 +863,13 @@ function gestionarRecurrentes() {
       $('#rc-tipo').value = x.tipologia || '';
       $('#rc-ubic').focus();
     };
-    $('#rc-cancelar').onclick = () => { errorModal(''); cerrarFormulario(); };
+    $('#rc-cancelar').onclick = cerrarFormulario;
     $('#rc-guardar').onclick = async () => {
       const b = $('#rc-guardar');
       b.disabled = true;
       try {
         const g = await C.api(r ? 'PUT' : 'POST', '/api/recurrentes' + (r ? '/' + r.id : ''),
           { ubicacion: $('#rc-ubic').value, descripcion: $('#rc-desc').value, tipologia: $('#rc-tipo').value, programa: programa() });
-        errorModal('');
         cerrarFormulario();
         await cargarLista();
         C.toast(g.activa ? T('Guardada. Próxima: {c}', { c: textoCuando(g.proxima) }) : T('Guardada. Está desactivada.'));
@@ -865,8 +879,7 @@ function gestionarRecurrentes() {
         b.disabled = false;
       }
     };
-    panel.scrollIntoView({ block: 'nearest' });
-    $('#rc-ubic').focus({ preventScroll: true });
+    $('#rc-ubic').focus();
   }
 }
 

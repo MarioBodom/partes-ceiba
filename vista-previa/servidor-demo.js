@@ -110,12 +110,12 @@
       ['Verificar a televisão', 'Electricidad', 'Verificar se a televisão liga, o comando e os canais.', 1, 1, 'Recepción'],
     ].map(([nombre, tipologia, descripcion, usos, hace, por]) => ({ id: ++pid, nombre, tipologia, descripcion, usos, ultimo_uso: dia(hace),
       creado_por: por || 'Joaquín', creado_en: dia(20), actualizado_en: dia(20) }));
-    // Tareas recurrentes de ejemplo: los dos casos que pidió Joaquín y uno mensual
+    // Tareas recurrentes de ejemplo: los dos casos que pidió Joaquín y uno trimestral
     let rid = 0;
     const recur = [
       ['Todo el hotel', RONDA, 'Varios', { dias: 'todos', turnos: CONFIG.turnos.map((x) => x.nombre) }, ronda],
       ['Fosa', 'Limpieza de la fosa.', 'Fontanería', { dias: 'semana', semana: [6], hora: '08:00' }],
-      ['Sala del generador', 'Revisar el generador: nivel de aceite, combustible y batería.', 'Electricidad', { dias: 'mes', diaMes: 1, hora: '09:00' }],
+      ['Sala del generador', 'Revisar el generador: nivel de aceite, combustible y batería.', 'Electricidad', { dias: 'mes', cada: 3, inicio: fechaLocal(new Date(ya + 9 * D * 60000)), hora: '09:00' }],
     ].map(([ubicacion, descripcion, tipologia, prog, ultimo]) => {
       const { programa } = Recurrentes.revisar(prog, CONFIG.turnos);
       return { id: ++rid, ubicacion, descripcion, tipologia, programa, activa: 1, proxima: Recurrentes.proxima(programa, CONFIG.turnos), ultima: ultimo ? ultimo.creado_en : null,
@@ -196,12 +196,13 @@
     setInterval(() => {
       const limite = Date.now() - CONFIG.recordatorioMinutos * 60000;
       for (const t of pendientes()) {
-        if ((ultimoAviso.get(t.id) || 0) <= limite) {
-          ultimoAviso.set(t.id, Date.now());
-          difundir({ tipo: 'recordatorio', trabajo: t }, (c) => c.sesion.rol === 'tecnico');
-        }
+        if ((ultimoAviso.get(t.id) || 0) <= limite) recordar(t);
       }
     }, 30000);
+    function recordar(t) {
+      ultimoAviso.set(t.id, Date.now());
+      difundir({ tipo: 'recordatorio', trabajo: copia(t) }, (c) => c.sesion.rol === 'tecnico');
+    }
 
     class WS {
       constructor(url) {
@@ -269,6 +270,13 @@
       evento('nuevo', t);
       return copia(t);
     }
+    function soltar(t, nota, ya) {
+      const antes = relevosDe(t);
+      const seg = Math.max(0, tiempos(t).trabajo - antes.reduce((s, x) => s + x.seg, 0));
+      antes.push({ tecnico: t.tecnico, tecnico2: t.tecnico2, hora: ya, nota, fotos: t.fotos_obs || null, seg });
+      Object.assign(t, { estado: 'Pendiente', tecnico: null, tecnico2: null, aceptado_en: null, pausas: (t.pausas || 0) + (t.pausado_en ? 0 : 1),
+        pausado_en: t.pausado_en || ya, relevos: JSON.stringify(antes), observaciones: null, fotos_obs: null });
+    }
     function cambiarEstado(id, yo, b) {
       const t = porId(id);
       if (!t) throw new ErrorApi(404, 'El trabajo no existe (puede que se haya borrado)');
@@ -300,11 +308,7 @@
           if (t.tecnico === yo && ['En progreso', 'En pausa'].includes(t.estado)) {
             const nota = texto(b.observaciones);
             if (!nota) throw new ErrorApi(400, 'Escribe qué has hecho y qué falta, para quien lo siga');
-            const antes = relevosDe(t);
-            const seg = Math.max(0, tiempos(t).trabajo - antes.reduce((s, x) => s + x.seg, 0));
-            antes.push({ tecnico: yo, tecnico2: t.tecnico2, hora: ya, nota, fotos: t.fotos_obs || null, seg });
-            Object.assign(t, { estado: 'Pendiente', tecnico: null, tecnico2: null, aceptado_en: null, pausas: (t.pausas || 0) + (t.pausado_en ? 0 : 1),
-              pausado_en: t.pausado_en || ya, relevos: JSON.stringify(antes), observaciones: null, fotos_obs: null });
+            soltar(t, nota, ya);
             soltado = true;
             ultimoAviso.set(id, Date.now());
             break;
@@ -338,13 +342,24 @@
     function sale(r) {
       const cuando = r.proxima;
       r.proxima = proximaDe(r.programa);
-      if (datos.trabajos.some((t) => t.recurrente === r.id && t.estado === 'Pendiente')) { r.omitida = cuando; avisarRecurrentes(); return null; }
+      const sinCoger = datos.trabajos.find((t) => t.recurrente === r.id && t.estado === 'Pendiente');
+      if (sinCoger) { r.omitida = cuando; recordar(sinCoger); avisarRecurrentes(); return null; }
       const t = crearTrabajo(r, r.creado_por, r.id);
       Object.assign(r, { ultima: t.creado_en, ultimo_trabajo: t.id, omitida: null });
       avisarRecurrentes();
       return t;
     }
-    const revisarRecurrentes = () => datos.recurrentes.filter((r) => r.activa && r.proxima && r.proxima <= ahora()).forEach(sale);
+    /** Las que un técnico aceptó o dejó en pausa y no acabó en su turno vuelven solas a la lista */
+    function devolverOlvidadas() {
+      for (const t of datos.trabajos.filter((x) => x.recurrente && ['Aprobado', 'En pausa'].includes(x.estado) && Recurrentes.olvidada(x, CONFIG.turnos))) {
+        const ya = ahora();
+        if (t.estado === 'En pausa') soltar(t, Recurrentes.NOTA_OLVIDADA, ya); else Object.assign(t, { estado: 'Pendiente', tecnico: null, tecnico2: null, aceptado_en: null });
+        t.actualizado_en = ya;
+        ultimoAviso.set(t.id, Date.now());
+        evento('nuevo', t);
+      }
+    }
+    const revisarRecurrentes = () => { devolverOlvidadas(); datos.recurrentes.filter((r) => r.activa && r.proxima && r.proxima <= ahora()).forEach(sale); };
     setInterval(revisarRecurrentes, 5000);
     setTimeout(revisarRecurrentes, 1500);
 

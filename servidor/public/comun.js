@@ -158,9 +158,10 @@ const Comun = (() => {
   });
 
   // ------------------------------------------------------------ Observaciones y trabajos que siguen otros
-  // «Todo OK» se guarda en español, como los estados, y se traduce al enseñarlo
+  // Lo que escribe la app (y no el técnico) se guarda en español, como los estados, y se traduce al enseñarlo
   const TODO_OK = 'Todo OK';
-  const textoObs = (o) => (o === TODO_OK ? T(TODO_OK) : o || '');
+  const FIJOS = [TODO_OK, 'Se quedó en pausa al acabar el turno'];  // la segunda, NOTA_OLVIDADA de recurrentes.js
+  const textoObs = (o) => (FIJOS.includes(o) ? T(o) : o || '');
   /** Lo que dejó cada técnico que soltó el trabajo sin terminar: [{tecnico, tecnico2, hora, nota, fotos, seg}] */
   function relevosDe(t) { try { return JSON.parse(t.relevos) || []; } catch { return []; } }
   const tecnicosDe = (t) => [...new Set([...relevosDe(t), t].flatMap((x) => [x.tecnico, x.tecnico2]).filter(Boolean))];
@@ -170,7 +171,7 @@ const Comun = (() => {
   /** Trabajo que ha creado solo una tarea recurrente */
   const chipRecurrente = (t) => (t.recurrente ? `<span class="chip-rec">🗓️ ${T('Recurrente')}</span>` : '');
   const htmlRelevos = (t) => relevosDe(t).map((r) => `<div class="relevo"><b>🔁 ${T('{t} lo dejó a medias', { t: esc([r.tecnico, r.tecnico2].filter(Boolean).join(' + ')) })}</b>
-    <small>${fechaHora(r.hora)}${r.seg ? ` · ${T('trabajó {m}', { m: textoMin(r.seg * 1000) })}` : ''}</small><p>${esc(r.nota)}</p>${r.fotos ? miniaturas(r.fotos) : ''}</div>`).join('');
+    <small>${fechaHora(r.hora)}${r.seg ? ` · ${T('trabajó {m}', { m: textoMin(r.seg * 1000) })}` : ''}</small><p>${esc(textoObs(r.nota))}</p>${r.fotos ? miniaturas(r.fotos) : ''}</div>`).join('');
 
   /** Reduce una foto a 1600 px como mucho (unos 300 KB) para que suba y se abra rápido.
       De una en una: varias fotos grandes a la vez pueden dejar sin memoria a un móvil. */
