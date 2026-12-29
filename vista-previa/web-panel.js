@@ -35,7 +35,7 @@
     q('#demo-rec').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       const t = Demo.llegaLaHora(Number(b.dataset.rec));
       if (t) Comun.toast(`Ha salido sola: trabajo #${t.id} (${t.ubicacion})`);
-      else Dialogo.aviso('No se ha creado otra porque la anterior sigue pendiente: nadie la ha aceptado todavía. Haz que un técnico la acepte y prueba otra vez.');
+      else Dialogo.aviso('No se ha creado otra porque la anterior sigue pendiente, pero se ha vuelto a avisar a los técnicos. Haz que un técnico la acepte y prueba otra vez.');
     }));
     const abiertos = Demo.trabajos().filter((t) => t.estado !== 'Completado').sort((a, b) => a.id - b.id);
     const opciones = tecs.map((n) => `<option>${esc(n)}</option>`).join('');

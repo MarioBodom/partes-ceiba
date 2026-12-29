@@ -412,13 +412,22 @@ function revisarRecordatorios() {
   const limite = Date.now() - mins * 60000;
   for (const t of q.pendientes.all()) {
     const ultimo = ultimoAviso.get(t.id) || Date.parse(t.creado_en.replace(' ', 'T'));
-    if (ultimo <= limite) {
-      ultimoAviso.set(t.id, Date.now());
-      difundir({ tipo: 'recordatorio', trabajo: t }, (c) => c.sesion.rol === 'tecnico');
-      avisarIphones(t, true);
-      log(`Recordatorio enviado: trabajo #${t.id} sigue pendiente`);
-    }
+    if (ultimo <= limite) recordar(t);
   }
+}
+function recordar(t) {
+  ultimoAviso.set(t.id, Date.now());
+  difundir({ tipo: 'recordatorio', trabajo: t }, (c) => c.sesion.rol === 'tecnico');
+  avisarIphones(t, true);
+  log(`Recordatorio enviado: trabajo #${t.id} sigue pendiente`);
+}
+
+/** Un técnico deja a medias un trabajo empezado: vuelve a la lista, el primero, con su nota y el tiempo que lleva */
+function soltar(t, nota, ya = ahora()) {
+  const antes = relevosDe(t);
+  const seg = Math.max(0, tiempos(t, ya).trabajo - antes.reduce((s, x) => s + x.seg, 0));  // lo trabajado por él
+  antes.push({ tecnico: t.tecnico, tecnico2: t.tecnico2, hora: ya, nota, fotos: t.fotos_obs, seg });
+  return q.soltar.run(ya, JSON.stringify(antes), ya, t.id, t.tecnico);
 }
 
 /** Crea un trabajo y avisa a los técnicos. d: { ubicacion, descripcion, tipologia, fotos, recurrente } */
@@ -446,24 +455,39 @@ const qr = {
   ponerProxima: db.prepare('UPDATE recurrentes SET proxima = ? WHERE id = ?'),
   creada: db.prepare('UPDATE recurrentes SET ultima = ?, ultimo_trabajo = ?, omitida = NULL WHERE id = ?'),
   omitir: db.prepare('UPDATE recurrentes SET omitida = ? WHERE id = ?'),
-  sinCoger: db.prepare("SELECT id FROM trabajos WHERE recurrente = ? AND estado = 'Pendiente' ORDER BY id DESC LIMIT 1"),
+  sinCoger: db.prepare("SELECT * FROM trabajos WHERE recurrente = ? AND estado = 'Pendiente' ORDER BY id DESC LIMIT 1"),
+  paradas: db.prepare("SELECT * FROM trabajos WHERE recurrente IS NOT NULL AND estado IN ('Aprobado','En pausa')"),
 };
 const recurrente = (r) => r && { ...r, programa: JSON.parse(r.programa) };
 const proximaDe = (programa, desde) => Recurrentes.proxima(programa, config.turnos, desde);
 function avisarRecurrentes() {
   difundir({ tipo: 'recurrentes' }, (c) => esAdmin(c.sesion));
 }
+/** Si un técnico aceptó una tarea recurrente (o la dejó en pausa) y acabó el turno sin hacerla, vuelve sola a
+    la lista y se avisa a todos: si no, se quedaría a su nombre y no se enteraría nadie. */
+function devolverOlvidadas(ya) {
+  for (const t of qr.paradas.all()) {
+    if (!Recurrentes.olvidada(t, config.turnos, ya)) continue;
+    const r = t.estado === 'En pausa' ? soltar(t, Recurrentes.NOTA_OLVIDADA, ahora(ya)) : q.liberar.run(ahora(ya), t.id, t.tecnico);
+    if (!r.changes) continue;
+    ultimoAviso.set(t.id, Date.now());
+    log(`Trabajo #${t.id}: ${t.estado} -> Pendiente (tarea recurrente que ${t.tecnico} no acabó en su turno)`);
+    eventoTrabajo('nuevo', q.porId.get(t.id));
+  }
+}
 /** Crea los trabajos de las tareas a las que les ha llegado la hora. Si el servidor estuvo apagado,
     sale uno solo por tarea en cuanto arranca, no uno por cada vez que se perdió. */
 function revisarRecurrentes() {
   try {
     const ya = new Date();
+    devolverOlvidadas(ya);
     const lista = qr.vencidas.all(ahora(ya)).map(recurrente);
     for (const r of lista) {
       qr.ponerProxima.run(proximaDe(r.programa, ya), r.id);  // lo primero, para que nunca salga dos veces
       const sinCoger = qr.sinCoger.get(r.id);
-      if (sinCoger) {  // la anterior sigue en la lista y se sigue avisando: no se repite
+      if (sinCoger) {  // la anterior sigue en la lista: no se crea otra, pero a su hora se vuelve a avisar
         qr.omitir.run(r.proxima, r.id);
+        if (Date.now() - (ultimoAviso.get(sinCoger.id) || 0) > 60000) recordar(sinCoger);
         log(`Tarea recurrente #${r.id} (${r.ubicacion}): no se crea otra, el trabajo #${sinCoger.id} sigue pendiente`);
         continue;
       }
@@ -874,10 +898,7 @@ async function api(req, res, url) {
           if (actual.tecnico === yo && ['En progreso', 'En pausa'].includes(actual.estado)) {  // no lo puede terminar: lo sigue otro
             const nota = texto(b.observaciones);
             if (!nota) throw new ErrorApi(400, 'Escribe qué has hecho y qué falta, para quien lo siga');
-            const antes = relevosDe(actual);
-            const seg = Math.max(0, tiempos(actual, ya).trabajo - antes.reduce((s, x) => s + x.seg, 0));  // lo trabajado por él
-            antes.push({ tecnico: yo, tecnico2: actual.tecnico2, hora: ya, nota, fotos: actual.fotos_obs, seg });
-            q.soltar.run(ya, JSON.stringify(antes), ya, id, yo);
+            soltar(actual, nota, ya);
             soltado = true;
             ultimoAviso.set(id, Date.now());
             break;
