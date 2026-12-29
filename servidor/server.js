@@ -419,7 +419,20 @@ function recordar(t) {
   ultimoAviso.set(t.id, Date.now());
   difundir({ tipo: 'recordatorio', trabajo: t }, (c) => c.sesion.rol === 'tecnico');
   avisarIphones(t, true);
-  log(`Recordatorio enviado: trabajo #${t.id} sigue pendiente`);
+  const llega = tecnicosConectados().filter((x) => x.avisos).map((x) => x.nombre);
+  log(`Recordatorio enviado: trabajo #${t.id} sigue pendiente (${llega.length ? 'a ' + llega.join(', ') : 'ningún móvil conectado'})`);
+}
+/** Un móvil vuelve a conectarse: se le avisa de lo que se avisó mientras no estaba. De los trabajos creados en ese
+    rato no hace falta, porque la app ya avisa sola de los que no conocía. */
+const visto = new Map(); // técnico -> última vez que su móvil dio señales
+function avisarLoPerdido(c) {
+  const antes = visto.get(c.sesion.nombre);
+  if (!antes) return;
+  for (const t of q.pendientes.all()) {
+    if ((ultimoAviso.get(t.id) || 0) <= antes || Date.parse(t.creado_en.replace(' ', 'T')) > antes) continue;
+    enviar(c.ws, { tipo: 'recordatorio', trabajo: t });
+    log(`Recordatorio enviado: trabajo #${t.id} sigue pendiente (a ${c.sesion.nombre}, al volver a conectarse)`);
+  }
 }
 
 /** Un técnico deja a medias un trabajo empezado: vuelve a la lista, el primero, con su nota y el tiempo que lleva */
@@ -1159,7 +1172,9 @@ servidor.on('upgrade', (req, socket, head) => {
     }
     const c = { ws, sesion, token, cliente: url.searchParams.get('cliente') === 'servicio' ? 'servicio' : 'web', vivo: true };
     clientes.add(c);
-    ws.on('pong', () => { c.vivo = true; });
+    const esMovil = c.cliente === 'servicio' && sesion.rol === 'tecnico';
+    const senal = () => { if (esMovil) visto.set(sesion.nombre, Date.now()); };
+    ws.on('pong', () => { c.vivo = true; senal(); });
     ws.on('message', (data) => {
       // El cliente puede mandar {"tipo":"ping"}: respondemos para que sepa que la conexión sigue viva
       try {
@@ -1178,6 +1193,8 @@ servidor.on('upgrade', (req, socket, head) => {
     if (sesion.rol === 'tecnico') hola.pendientes = q.pendientes.all();
     if (sesion.rol === 'responsable') hola.conectados = tecnicosConectados();
     enviar(ws, hola);
+    if (esMovil) avisarLoPerdido(c);
+    senal();
     avisarConectados();
   });
 });
