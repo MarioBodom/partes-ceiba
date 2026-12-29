@@ -4,7 +4,7 @@
   "departamento": "Mantenimiento",
   "pinResponsable": "1234",
   "pinAdministrador": "4321",
-  "administradores": ["Joaquín"],
+  "administradores": ["Joaquín", "Dirección"],
   "codigoTecnicos": "mant2026",
   "responsables": ["Joaquín", "Governancia", "Recepción", "Dirección", "Lavandería", "F&B", "Cocina"],
   "tecnicos": ["Eusebio", "Helder", "Lionel", "Maiuca", "Nelson", "Sana", "Sene"],
@@ -15,6 +15,7 @@
     { "nombre": "Noche", "desde": "23:00" }
   ],
   "recordatorioMinutos": 10,
+  "recordatorioUrgenteMinutos": 5,
   "apns": {
     "activo": false,
     "teamId": "",

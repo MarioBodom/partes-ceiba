@@ -11,14 +11,17 @@
     departamento: 'Mantenimiento',
     pinResponsable: '1234',
     pinAdministrador: '4321',
-    administradores: ['Joaquín'],
+    administradores: ['Joaquín', 'Dirección'],
     codigoTecnicos: 'mant2026',
     responsables: ['Joaquín', 'Governancia', 'Recepción', 'Dirección', 'Lavandería', 'F&B', 'Cocina'],
     tecnicos: ['Eusebio', 'Helder', 'Lionel', 'Maiuca', 'Nelson', 'Sana', 'Sene'],
     tipologias: ['Electricidad', 'Fontanería', 'Carpintería', 'Pintura', 'Albañilería', 'Varios'],
     turnos: [{ nombre: 'Mañana', desde: '07:00' }, { nombre: 'Tarde', desde: '15:00' }, { nombre: 'Noche', desde: '23:00' }],
     recordatorioMinutos: 10,
+    recordatorioUrgenteMinutos: 5,
   };
+  const URGENCIAS = ['Baja', 'Media', 'Alta'];
+  const urgenciaDe = (v) => (URGENCIAS.includes(v) ? v : null);
   const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'En pausa', 'Completado'];
   const segundosEntre = (a, b) => Math.max(0, Math.round((Date.parse(b.replace(' ', 'T')) - Date.parse(a.replace(' ', 'T'))) / 1000));
   function tiempos(t) {
@@ -59,7 +62,7 @@
       const creado = hace(o.creado);
       const tr = {
         id, departamento: 'Mantenimiento', fecha: fechaLocal(creado), turno: turnoDe(creado), ubicacion: o.ubic, descripcion: o.desc,
-        tipologia: o.tipo || null, estado: o.estado || 'Pendiente', tecnico: o.tec || null, tecnico2: o.tec2 || null,
+        tipologia: o.tipo || null, urgencia: o.urg || null, estado: o.estado || 'Pendiente', tecnico: o.tec || null, tecnico2: o.tec2 || null,
         observaciones: o.obs || null, creado_por: o.por || 'Joaquín', creado_en: ahora(creado), aceptado_en: null, hora_inicio: null, hora_fin: null,
         pausado_en: null, pausa_seg: (o.pausaMin || 0) * 60, pausas: o.pausas || 0, fotos: o.fotos || null, fotos_obs: o.fotosObs || null, relevos: null, recurrente: o.recurrente || null, actualizado_en: ahora(creado),
       };
@@ -82,21 +85,21 @@
     // Ronda del turno anterior, que salió sola al empezar ese turno
     const min = new Date(ya).getHours() * 60 + new Date(ya).getMinutes();
     const turnoAnterior = CONFIG.turnos.map((x) => { const [h, m] = x.desde.split(':').map(Number); return (min - h * 60 - m + D) % D; }).sort((a, b) => a - b)[1];
-    t({ ubic: 'Todo el hotel', desc: RONDA, tipo: 'Varios', estado: 'Completado', tec: 'Helder', creado: turnoAnterior, inicio: turnoAnterior - 10, fin: turnoAnterior - 55, obs: 'Todo OK', recurrente: 1 });
+    t({ ubic: 'Todo el hotel', desc: RONDA, tipo: 'Varios', estado: 'Completado', tec: 'Helder', creado: turnoAnterior, inicio: turnoAnterior - 10, fin: turnoAnterior - 55, obs: 'Todo OK', urg: 'Media', recurrente: 1 });
     const ronda = lista[lista.length - 1];
     t({ ubic: 'Escalera de clientes', desc: 'Sustituir 6 luces', tipo: 'Electricidad', estado: 'Completado', tec: 'Sana', creado: 200, inicio: 190, fin: 120 });
-    t({ ubic: 'Piscina', desc: 'Reparar cama de piscina', tipo: 'Carpintería', estado: 'Completado', tec: 'Nelson', creado: 170, inicio: 160, fin: 110, obs: 'Todo OK' });
-    t({ ubic: '113', desc: 'Limpiar rejilla del aire acondicionado', tipo: 'Varios', estado: 'Completado', tec: 'Sene', creado: 150, inicio: 140, fin: 125 });
-    t({ ubic: 'Ascensores clientes', desc: 'Cambiar tapete completo', tipo: 'Varios', estado: 'Completado', tec: 'Eusebio', tec2: 'Nelson', creado: 130, inicio: 120, fin: 70 });
-    t({ ubic: '208', desc: 'Cambiar mecanismo de la cisterna', tipo: 'Fontanería', estado: 'En pausa', tec: 'Eusebio', creado: 95, inicio: 85, pausadoHace: 45, pausas: 1 });
-    t({ ubic: '315', desc: 'Limpiar agua del techo del baño', tipo: 'Fontanería', estado: 'En progreso', tec: 'Eusebio', creado: 55, inicio: 40, fotos: 'ej-techo' });
-    t({ ubic: 'Cocina', desc: 'Desatascar desagüe del fregadero', tipo: 'Fontanería', estado: 'Aprobado', tec: 'Lionel', creado: 20, acepta: 5 });
-    t({ ubic: '221', desc: 'Fuga de agua debajo del lavabo', tipo: 'Fontanería', creado: 110, inicio: 100, pausadoHace: 35, pausas: 1,
+    t({ ubic: 'Piscina', desc: 'Reparar cama de piscina', tipo: 'Carpintería', urg: 'Baja', estado: 'Completado', tec: 'Nelson', creado: 170, inicio: 160, fin: 110, obs: 'Todo OK' });
+    t({ ubic: '113', desc: 'Limpiar rejilla del aire acondicionado', tipo: 'Varios', urg: 'Media', estado: 'Completado', tec: 'Sene', creado: 150, inicio: 140, fin: 125 });
+    t({ ubic: 'Ascensores clientes', desc: 'Cambiar tapete completo', tipo: 'Varios', urg: 'Baja', estado: 'Completado', tec: 'Eusebio', tec2: 'Nelson', creado: 130, inicio: 120, fin: 70 });
+    t({ ubic: '208', desc: 'Cambiar mecanismo de la cisterna', tipo: 'Fontanería', urg: 'Media', estado: 'En pausa', tec: 'Eusebio', creado: 95, inicio: 85, pausadoHace: 45, pausas: 1 });
+    t({ ubic: '315', desc: 'Limpiar agua del techo del baño', tipo: 'Fontanería', urg: 'Alta', estado: 'En progreso', tec: 'Eusebio', creado: 55, inicio: 40, fotos: 'ej-techo' });
+    t({ ubic: 'Cocina', desc: 'Desatascar desagüe del fregadero', tipo: 'Fontanería', urg: 'Alta', estado: 'Aprobado', tec: 'Lionel', creado: 20, acepta: 5 });
+    t({ ubic: '221', desc: 'Fuga de agua debajo del lavabo', tipo: 'Fontanería', urg: 'Alta', creado: 110, inicio: 100, pausadoHace: 35, pausas: 1,
       relevo: ['Sana', 'Cambiado el sifón. Falta cambiar la válvula, que sigue goteando: la pieza está pedida en Economato.', 'ej-valvula'] });
-    t({ ubic: 'Lavandería', desc: 'Subir térmico de planchas', tipo: 'Electricidad', creado: 12 });
-    t({ ubic: '410', desc: 'Esquina de la puerta rota, roza al cerrar', tipo: 'Carpintería', creado: 7, por: 'Governancia', fotos: 'ej-puerta,ej-puerta2' });
-    t({ ubic: '507', desc: 'Puerta de entrada bloqueada, el cliente no puede entrar', tipo: 'Carpintería', creado: 4 });
-    t({ ubic: 'Quarto 204', desc: 'O cliente diz que a televisão não liga', tipo: 'Electricidad', creado: 2, por: 'Recepción' });
+    t({ ubic: 'Lavandería', desc: 'Subir térmico de planchas', tipo: 'Electricidad', urg: 'Media', creado: 12 });
+    t({ ubic: '410', desc: 'Esquina de la puerta rota, roza al cerrar', tipo: 'Carpintería', urg: 'Baja', creado: 7, por: 'Governancia', fotos: 'ej-puerta,ej-puerta2' });
+    t({ ubic: '507', desc: 'Puerta de entrada bloqueada, el cliente no puede entrar', tipo: 'Carpintería', urg: 'Alta', creado: 4 });
+    t({ ubic: 'Quarto 204', desc: 'O cliente diz que a televisão não liga', tipo: 'Electricidad', urg: 'Media', creado: 2, por: 'Recepción' });
     // Trabajos predeterminados de ejemplo (los dos del aire acondicionado salen como posibles repetidos)
     const dia = (n) => ahora(new Date(ya - n * D * 60000));
     let pid = 0;
@@ -113,12 +116,12 @@
     // Tareas recurrentes de ejemplo: los dos casos que pidió Joaquín y uno trimestral
     let rid = 0;
     const recur = [
-      ['Todo el hotel', RONDA, 'Varios', { dias: 'todos', turnos: CONFIG.turnos.map((x) => x.nombre) }, ronda],
-      ['Fosa', 'Limpieza de la fosa.', 'Fontanería', { dias: 'semana', semana: [6], hora: '08:00' }],
-      ['Sala del generador', 'Revisar el generador: nivel de aceite, combustible y batería.', 'Electricidad', { dias: 'mes', cada: 3, inicio: fechaLocal(new Date(ya + 9 * D * 60000)), hora: '09:00' }],
-    ].map(([ubicacion, descripcion, tipologia, prog, ultimo]) => {
+      ['Todo el hotel', RONDA, 'Varios', 'Media', { dias: 'todos', turnos: CONFIG.turnos.map((x) => x.nombre) }, ronda],
+      ['Fosa', 'Limpieza de la fosa.', 'Fontanería', 'Baja', { dias: 'semana', semana: [6], hora: '08:00' }],
+      ['Sala del generador', 'Revisar el generador: nivel de aceite, combustible y batería.', 'Electricidad', 'Media', { dias: 'mes', cada: 3, inicio: fechaLocal(new Date(ya + 9 * D * 60000)), hora: '09:00' }],
+    ].map(([ubicacion, descripcion, tipologia, urgencia, prog, ultimo]) => {
       const { programa } = Recurrentes.revisar(prog, CONFIG.turnos);
-      return { id: ++rid, ubicacion, descripcion, tipologia, programa, activa: 1, proxima: Recurrentes.proxima(programa, CONFIG.turnos), ultima: ultimo ? ultimo.creado_en : null,
+      return { id: ++rid, ubicacion, descripcion, tipologia, urgencia, programa, activa: 1, proxima: Recurrentes.proxima(programa, CONFIG.turnos), ultima: ultimo ? ultimo.creado_en : null,
         ultimo_trabajo: ultimo ? ultimo.id : null, omitida: null, creado_por: 'Joaquín', creado_en: dia(5), actualizado_en: dia(5) };
     });
     return { trabajos: lista, seq: id, sesiones: {}, predeterminados: pred, seqPred: pid, sinonimos: null, recurrentes: recur, seqRec: rid };
@@ -160,7 +163,8 @@
     const copia = (t) => (t ? JSON.parse(JSON.stringify(t)) : t);
     // Primero los que otro técnico dejó a medias (pendientes con «pausado_en»)
     const soltadoEn = (t) => (t.estado === 'Pendiente' && t.pausado_en ? relevosDe(t).at(-1).hora : '');
-    const porPrioridad = (a, b) => soltadoEn(b).localeCompare(soltadoEn(a)) || b.id - a.id;
+    const ordenUrgencia = (t) => (t.estado !== 'Pendiente' ? 0 : { Alta: 0, Baja: 2 }[t.urgencia] ?? 1);  // y después, por urgencia
+    const porPrioridad = (a, b) => soltadoEn(b).localeCompare(soltadoEn(a)) || ordenUrgencia(a) - ordenUrgencia(b) || b.id - a.id;
     const pendientes = () => datos.trabajos.filter((t) => t.estado === 'Pendiente').sort(porPrioridad).map(copia);
     const relevosDe = (t) => (t.relevos ? JSON.parse(t.relevos) : []);
     const tecnicosDe = (t) => [...new Set([...relevosDe(t), t].flatMap((x) => [x.tecnico, x.tecnico2]).filter(Boolean))];
@@ -169,7 +173,11 @@
     // ---------------------------------------------------------- Tiempo real
     const clientes = new Set();
     function enviar(c, msg) { setTimeout(() => c.ws._recibir(msg), 40); }
-    function difundir(msg, filtro = () => true) { for (const c of clientes) if (filtro(c)) enviar(c, msg); }
+    // En los avisos del móvil, los de urgencia alta van marcados (igual que server.js)
+    const paraAviso = (t) => (t.urgencia === 'Alta' ? { ...t, ubicacion: `🔴 URGENTE · ${t.ubicacion}` } : t);
+    function difundir(msg, filtro = () => true) {
+      for (const c of clientes) if (filtro(c)) enviar(c, c.cliente === 'servicio' && msg.trabajo ? { ...msg, trabajo: paraAviso(msg.trabajo) } : msg);
+    }
     function conectados() {
       const app = new Set(), web = new Set();
       for (const c of clientes) if (c.sesion.rol === 'tecnico') (c.cliente === 'servicio' ? app : web).add(c.sesion.nombre);
@@ -194,8 +202,8 @@
     const ultimoAviso = new Map();
     for (const t of datos.trabajos) if (t.estado === 'Pendiente') ultimoAviso.set(t.id, Date.now());
     setInterval(() => {
-      const limite = Date.now() - CONFIG.recordatorioMinutos * 60000;
       for (const t of pendientes()) {
+        const limite = Date.now() - (t.urgencia === 'Alta' ? CONFIG.recordatorioUrgenteMinutos : CONFIG.recordatorioMinutos) * 60000;
         if ((ultimoAviso.get(t.id) || 0) <= limite) recordar(t);
       }
     }, 30000);
@@ -231,7 +239,7 @@
       if (!sesion) { ws._recibir({ tipo: 'sesion_invalida' }); ws.close(4001); return; }
       clientes.add({ ws, sesion, token: ws._token, cliente: ws._cliente });
       const hola = { tipo: 'hola', nombre: sesion.nombre, rol: sesion.rol, hora: ahora() };
-      if (sesion.rol === 'tecnico') hola.pendientes = pendientes();
+      if (sesion.rol === 'tecnico') hola.pendientes = ws._cliente === 'servicio' ? pendientes().map(paraAviso) : pendientes();
       if (sesion.rol === 'responsable') hola.conectados = conectados();
       enviar({ ws }, hola);
       avisarConectados();
@@ -260,7 +268,7 @@
       if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
       if (tipologia && !CONFIG.tipologias.includes(tipologia)) tipologia = 'Varios';
       const d = new Date();
-      const t = { id: ++datos.seq, departamento: 'Mantenimiento', fecha: fechaLocal(d), turno: turnoDe(d), ubicacion, descripcion, tipologia: tipologia || null,
+      const t = { id: ++datos.seq, departamento: 'Mantenimiento', fecha: fechaLocal(d), turno: turnoDe(d), ubicacion, descripcion, tipologia: tipologia || null, urgencia: urgenciaDe(b.urgencia),
         estado: 'Pendiente', tecnico: null, tecnico2: null, observaciones: null, creado_por: quien, creado_en: ahora(d), aceptado_en: null, hora_inicio: null, hora_fin: null,
         pausado_en: null, pausa_seg: 0, pausas: 0, fotos: listaFotos(b.fotos), fotos_obs: null, relevos: null, recurrente: recurrente || null, actualizado_en: ahora(d) };
       datos.trabajos.push(t);
@@ -336,7 +344,7 @@
       if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
       const { programa, error } = Recurrentes.revisar(b.programa, CONFIG.turnos);
       if (error) throw new ErrorApi(400, error);
-      return { ubicacion, descripcion, tipologia: CONFIG.tipologias.includes(b.tipologia) ? b.tipologia : null, programa };
+      return { ubicacion, descripcion, tipologia: CONFIG.tipologias.includes(b.tipologia) ? b.tipologia : null, urgencia: urgenciaDe(b.urgencia), programa };
     }
     /** Le ha llegado la hora. Devuelve el trabajo creado, o null si la anterior sigue pendiente. */
     function sale(r) {
@@ -381,7 +389,7 @@
       const s = token ? datos.sesiones[token] : undefined;
       if (ruta === '/api/config' && m === 'GET') {
         return { nombreHotel: CONFIG.nombreHotel, departamento: CONFIG.departamento, tecnicos: CONFIG.tecnicos, responsables: CONFIG.responsables,
-          administradores: CONFIG.administradores, maxFotos: 6, tipologias: CONFIG.tipologias, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), horasTurnos: CONFIG.turnos, codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
+          administradores: CONFIG.administradores, maxFotos: 6, tipologias: CONFIG.tipologias, urgencias: URGENCIAS, estados: ESTADOS, turnos: CONFIG.turnos.map((t) => t.nombre), horasTurnos: CONFIG.turnos, codigoTecnicos: true, servidor: ['http://192.168.0.50:8085'] };
       }
       if (ruta === '/api/login' && m === 'POST') {
         if (b.rol === 'responsable') {
@@ -420,13 +428,14 @@
           }
           return pendientes();
         }
-        const desde = q.get('desde'), hasta = q.get('hasta'), estado = q.get('estado'), tecnico = q.get('tecnico'), abiertos = q.get('incluirAbiertos') === '1';
+        const desde = q.get('desde'), hasta = q.get('hasta'), estado = q.get('estado'), tecnico = q.get('tecnico'), urgencia = q.get('urgencia'), abiertos = q.get('incluirAbiertos') === '1';
         return datos.trabajos
           .filter((t) => {
             const enFechas = (!desde || t.fecha >= desde) && (!hasta || t.fecha <= hasta);
             if ((desde || hasta) && !(enFechas || (abiertos && t.estado !== 'Completado'))) return false;
             if (estado && t.estado !== estado) return false;
             if (tecnico && !tecnicosDe(t).includes(tecnico)) return false;
+            if (urgencia && (t.urgencia || 'ninguna') !== urgencia) return false;
             return true;
           })
           .sort((a, b) => ordenEstado[a.estado] - ordenEstado[b.estado] || porPrioridad(a, b))
@@ -461,6 +470,7 @@
           if (b.ubicacion !== undefined) c.ubicacion = texto(b.ubicacion, 200) || t.ubicacion;
           if (b.descripcion !== undefined) c.descripcion = texto(b.descripcion) || t.descripcion;
           if (b.tipologia !== undefined) c.tipologia = CONFIG.tipologias.includes(b.tipologia) ? b.tipologia : null;
+          if (b.urgencia !== undefined) c.urgencia = urgenciaDe(b.urgencia);
           if (b.observaciones !== undefined) c.observaciones = texto(b.observaciones) || null;
           if (b.turno !== undefined) c.turno = texto(b.turno, 40) || null;
           if (b.fotos !== undefined) c.fotos = listaFotos(b.fotos);
@@ -560,13 +570,13 @@
       const h = (x) => (x ? x.slice(11, 16) : '');
       const fh = (x) => (x ? `${f(x.slice(0, 10))} ${h(x)}` : '');
       const filas = datos.trabajos.filter((t) => t.fecha >= desde && t.fecha <= hasta).sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id));
-      return [['Nº de parte', 'Fecha y hora de creación', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Fecha y hora de inicio', 'Fecha y hora de fin', 'Estado', 'Tipología', 'Observaciones', 'Duración (min)', 'Pausas (min)']]
+      return [['Nº de parte', 'Fecha y hora de creación', 'Turno', 'Nombre del Técnico', 'Área / Ubicación', 'Descripción del Trabajo', 'Fecha y hora de inicio', 'Fecha y hora de fin', 'Estado', 'Tipología', 'Urgencia', 'Observaciones', 'Duración (min)', 'Pausas (min)']]
         .concat(filas.map((t) => {
           const tt = tiempos(t);
           const dur = t.hora_fin && tt.trabajo != null ? Math.round(tt.trabajo / 60) : '';
           const pau = t.hora_inicio && tt.pausa ? Math.round(tt.pausa / 60) : '';
           const obs = [...relevosDe(t).map((r) => `${r.tecnico} (${fh(r.hora)}): ${r.nota}`), t.observaciones].filter(Boolean).join(' | ');
-          return [t.id, fh(t.creado_en), t.turno, tecnicosDe(t).join('/'), t.ubicacion, t.descripcion, fh(t.hora_inicio), fh(t.hora_fin), t.estado, t.tipologia, obs, dur, pau]
+          return [t.id, fh(t.creado_en), t.turno, tecnicosDe(t).join('/'), t.ubicacion, t.descripcion, fh(t.hora_inicio), fh(t.hora_fin), t.estado, t.tipologia, t.urgencia, obs, dur, pau]
             .map((v) => (v == null ? '' : String(v)));
         }));
     }

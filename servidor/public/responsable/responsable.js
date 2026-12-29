@@ -164,13 +164,14 @@ $('#f-periodo').addEventListener('change', () => {
   if (rango && !$('#f-desde').value) { $('#f-desde').value = C.haceDias(6); $('#f-hasta').value = C.hoy(); }
   cargar();
 });
-['#f-desde', '#f-hasta', '#f-tecnico'].forEach((s) => $(s).addEventListener('change', cargar));
+['#f-desde', '#f-hasta', '#f-tecnico', '#f-urgencia'].forEach((s) => $(s).addEventListener('change', cargar));
 
 async function cargar() {
   const r = rangoFechas();
   const p = new URLSearchParams({ desde: r.desde, hasta: r.hasta });
   if (r.abiertos) p.set('incluirAbiertos', '1');
   if ($('#f-tecnico').value) p.set('tecnico', $('#f-tecnico').value);
+  if ($('#f-urgencia').value) p.set('urgencia', $('#f-urgencia').value);
   try {
     trabajos = await C.api('GET', '/api/trabajos?' + p);
     pintar();
@@ -233,6 +234,7 @@ function pintar() {
       <td class="c-ubic"><b>${C.esc(t.ubicacion)}</b></td>
       <td class="desc" data-l="${T('Descripción')}">${C.esc(t.descripcion)}${t.fotos ? ` <button class="ver-fotos" data-fotos="${t.fotos}" title="${T('Ver las fotos')}">${C.chipFotos(t)}</button>` : ''}${notas(t)}</td>
       <td data-l="${T('Tipología')}">${C.esc(t.tipologia ? T(t.tipologia) : '')}</td>
+      <td data-l="${T('Urgencia')}">${C.chipUrgencia(t)}</td>
       <td data-l="${T('Técnico')}">${celdaTecnico(t)}</td>
       <td class="c-estado"><span class="${C.claseEstado(t.estado)}">${C.esc(T(t.estado))}</span> ${C.chipAMedias(t)} ${C.chipRecurrente(t)}</td>
       <td data-l="${T('Inicio')}">${C.hora(t.hora_inicio)}</td>
@@ -299,6 +301,11 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarModa
 const opciones = (lista, sel, vacio, tr) =>
   (vacio !== undefined ? `<option value="">${vacio}</option>` : '') +
   lista.map((x) => `<option value="${C.esc(x)}" ${x === sel ? 'selected' : ''}>${C.esc(tr ? T(x) : x)}</option>`).join('');
+// Urgencia: tres botones. Sin «sel» (trabajos de antes de que existiera) no sale ninguno marcado.
+const campoUrgencia = (sel) => `<fieldset class="rc-ops"><legend>${T('Urgencia')}</legend>${config.urgencias.map((u) =>
+  `<label class="rc-op"><input type="radio" name="m-urg" value="${u}" ${u === sel ? 'checked' : ''}><span data-urg="${u}">${C.textoUrgencia(u)}</span></label>`).join('')}</fieldset>`;
+const urgenciaElegida = () => (document.querySelector('input[name="m-urg"]:checked') || {}).value;
+const URGENCIA_NUEVO = 'Media';
 // Para trabajos antiguos: añade a la lista el técnico que ya tenía aunque ya no esté en config.json
 const conActual = (lista, v) => (v && !lista.includes(v) ? [...lista, v] : lista);
 
@@ -376,6 +383,7 @@ function ventanaNuevo(antes) {
       <div class="campo"><label>${T('Fecha')}</label><div class="fijo">${ahora.toLocaleDateString('es-ES')} ${ahora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} ${T('(automática)')}</div></div>
       <div class="campo"><label for="m-tipo">${T('Tipología')}</label><select id="m-tipo">${opciones(config.tipologias, '', T('— Sin indicar —'), true)}</select></div>
     </div>
+    ${campoUrgencia(antes ? antes.urgencia : URGENCIA_NUEVO)}
     <div class="campo"><label for="m-desc">${T('Descripción')}</label><textarea id="m-desc" placeholder="${T('¿Qué hay que hacer?')}"></textarea></div>
     <div class="campo"><label>${T('Fotos')}</label><div id="m-fotos"></div></div>
     ${admin ? `<div class="pd-guardar">
@@ -527,7 +535,7 @@ function ventanaNuevo(antes) {
 
     // ----- Gestionar lista: al volver se recupera lo escrito
     $('#pd-gest').onclick = () => {
-      const estado = { selId, ubic: $('#m-ubic').value, desc: $('#m-desc').value, tipo: $('#m-tipo').value, fotos: selFotos.actuales() };
+      const estado = { selId, ubic: $('#m-ubic').value, desc: $('#m-desc').value, tipo: $('#m-tipo').value, urgencia: urgenciaElegida(), fotos: selFotos.actuales() };
       gestionarPredet(() => ventanaNuevo(estado));
     };
   }
@@ -549,7 +557,7 @@ function ventanaNuevo(antes) {
       const fotos = await fotosParaGuardar(b);
       if (!fotos) { b.disabled = false; return; }
       await C.api('POST', '/api/trabajos', {
-        ubicacion: $('#m-ubic').value, descripcion: $('#m-desc').value, tipologia: $('#m-tipo').value,
+        ubicacion: $('#m-ubic').value, descripcion: $('#m-desc').value, tipologia: $('#m-tipo').value, urgencia: urgenciaElegida(),
         predeterminado: selId || undefined, fotos,
       });
       cerrarModal();
@@ -774,7 +782,7 @@ function gestionarRecurrentes() {
   function pintarLista() {
     $('#rc-lista').innerHTML = recur.length ? recur.map((r) => `<li class="pd-gitem ${r.activa ? '' : 'rc-inactiva'}" data-id="${r.id}">
       <div class="pd-gcab">
-        <div class="pd-gtxt"><b>${C.esc(r.ubicacion)}</b> <span class="chip">${C.esc(r.tipologia ? T(r.tipologia) : T('Sin tipología'))}</span>
+        <div class="pd-gtxt"><b>${C.esc(r.ubicacion)}</b> <span class="chip">${C.esc(r.tipologia ? T(r.tipologia) : T('Sin tipología'))}</span> ${C.chipUrgencia(r)}
           <div class="d">${C.esc(r.descripcion)}</div>
           <div class="rc-cuando">🗓️ ${textoDias(r.programa)} · 🕒 ${C.esc(textoHoras(r.programa))}</div>
           <small>${r.activa ? (r.proxima ? T('Próxima: {c}', { c: textoCuando(r.proxima) }) : T('Sin próxima fecha: revisa los turnos')) : `⏸️ ${T('Desactivada: no sale hasta que la actives')}`}${r.ultima ? ` · ${T('Última: {c} (#{id})', { c: C.fechaHora(r.ultima), id: r.ultimo_trabajo })}` : ''}</small>
@@ -822,6 +830,7 @@ function gestionarRecurrentes() {
         <div class="campo"><label for="rc-ubic">${T('Ubicación')}</label><input id="rc-ubic" maxlength="200" placeholder="${T('Ej.: 315, Piscina, Cocina…')}" value="${r ? C.esc(r.ubicacion) : ''}"></div>
         <div class="campo"><label for="rc-tipo">${T('Tipología')}</label><select id="rc-tipo">${opciones(config.tipologias, r ? r.tipologia : '', T('— Sin indicar —'), true)}</select></div>
       </div>
+      ${campoUrgencia(r ? r.urgencia : URGENCIA_NUEVO)}
       <div class="campo"><label for="rc-desc">${T('Descripción')}</label><textarea id="rc-desc" placeholder="${T('¿Qué hay que hacer?')}">${r ? C.esc(r.descripcion) : ''}</textarea></div>
       <div class="dos">
         <div class="campo"><label for="rc-frec">${T('Frecuencia')}</label><select id="rc-frec">${Recurrentes.FRECUENCIAS.map((f) => `<option value="${f.id}" ${f.id === frec ? 'selected' : ''}>${T(f.nombre)}</option>`).join('')}</select></div>
@@ -869,7 +878,7 @@ function gestionarRecurrentes() {
       b.disabled = true;
       try {
         const g = await C.api(r ? 'PUT' : 'POST', '/api/recurrentes' + (r ? '/' + r.id : ''),
-          { ubicacion: $('#rc-ubic').value, descripcion: $('#rc-desc').value, tipologia: $('#rc-tipo').value, programa: programa() });
+          { ubicacion: $('#rc-ubic').value, descripcion: $('#rc-desc').value, tipologia: $('#rc-tipo').value, urgencia: urgenciaElegida(), programa: programa() });
         cerrarFormulario();
         await cargarLista();
         C.toast(g.activa ? T('Guardada. Próxima: {c}', { c: textoCuando(g.proxima) }) : T('Guardada. Está desactivada.'));
@@ -902,6 +911,7 @@ function abrirEditar(id) {
     <div class="campo"><label>${T('Fotos')}</label><div id="m-fotos"></div></div>
     <div class="dos">
       <div class="campo"><label for="m-tipo">${T('Tipología')}</label><select id="m-tipo">${opciones(config.tipologias, t.tipologia, T('— Sin indicar —'), true)}</select></div>
+      ${campoUrgencia(t.urgencia)}
       <div class="campo"><label for="m-turno">${T('Turno')}</label><select id="m-turno">${opciones(config.turnos, t.turno, '—', true)}</select></div>
       <div class="campo"><label for="m-estado">${T('Estado')}</label><select id="m-estado">${opciones(config.estados, t.estado, undefined, true)}</select></div>
       <div class="campo"><label for="m-tec">${T('Técnico')}</label><select id="m-tec">${opciones(conActual(config.tecnicos, t.tecnico), t.tecnico, T('— Sin asignar —'))}</select></div>
@@ -922,7 +932,7 @@ function abrirEditar(id) {
   };
   $('#m-guardar').onclick = async () => {
     const cambios = {
-      ubicacion: $('#m-ubic').value, descripcion: $('#m-desc').value, tipologia: $('#m-tipo').value,
+      ubicacion: $('#m-ubic').value, descripcion: $('#m-desc').value, tipologia: $('#m-tipo').value, urgencia: urgenciaElegida(),
       turno: $('#m-turno').value, estado: $('#m-estado').value, tecnico: $('#m-tec').value,
       tecnico2: $('#m-tec2').value, observaciones: $('#m-obs').value,
     };

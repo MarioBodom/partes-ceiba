@@ -22,7 +22,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 | `servidor\3-DESINSTALAR-INICIO-AUTOMATICO.bat` | Lo quita (los datos no se borran). |
 | `servidor\REINICIAR-SERVIDOR.bat` | Reinicia el servidor después de cambiar la configuración. |
 | `servidor\5-SERVIDOR-DE-PRUEBAS.bat` | Prueba una versión nueva en otro puerto, sin tocar el servidor de verdad (ver apartado 8). |
-| `servidor\config.json` | Configuración: puerto, PIN, responsables, administrador, técnicos, tipologías, turnos. |
+| `servidor\config.json` | Configuración: puerto, PIN, responsables, administradores, técnicos, tipologías, turnos. |
 | `servidor\datos\` | Se crea sola. Aquí está la base de datos (`partes.db`), las copias diarias y el registro. |
 | `PartesCeiba.apk` | La app Android (también se descarga desde el propio servidor). |
 | `node-portable.zip` | Solo si el Node.js del servidor es anterior a la 22.13 (ver apartado 2). |
@@ -45,7 +45,7 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 
 1. Copia la carpeta **`servidor`** a `C:\PartesCeiba` (que quede `C:\PartesCeiba\server.js`, `C:\PartesCeiba\config.json`, etc.).
     Es mejor no dejarla en el Escritorio ni en Descargas.
-2. Abre `config.json` con el Bloc de notas y **cambia los PIN**: el de Joaquín, que es el administrador (`"pinAdministrador"`), y el de los demás responsables (`"pinResponsable"`), y el **código del hotel** para los técnicos (`"codigoTecnicos": "mant2026"`). Guarda.
+2. Abre `config.json` con el Bloc de notas y **cambia los PIN**: el de los administradores, Joaquín y Dirección (`"pinAdministrador"`), y el de los demás responsables (`"pinResponsable"`), y el **código del hotel** para los técnicos (`"codigoTecnicos": "mant2026"`). Guarda.
 3. Haz doble clic en **`1-PROBAR-SERVIDOR.bat`**. Se abre una ventana negra con algo así:
 
         PARTES DE MANTENIMIENTO - servidor en marcha
@@ -71,15 +71,17 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
 1. En el PC del responsable, abre el navegador y entra en `http://IP-DEL-SERVIDOR:8085/responsable/` (la dirección azul del paso 4). **Guárdala en favoritos.**
 2. Entra con su nombre (Joaquín, Governancia, Recepción, Dirección, Lavandería, F&B o Cocina) y su PIN. El idioma se cambia con los botones **ES / PT**, al entrar o arriba.
     Al lado, **🌙 Oscuro / ☀️ Claro** cambia los colores de la pantalla. Cada equipo recuerda el suyo.
-    Joaquín es el **administrador** y tiene su propio PIN: solo él crea, edita y borra los trabajos predeterminados, solo él programa las tareas recurrentes y solo él puede exportar a Excel.
+    Joaquín y Dirección son **administradores** y entran con el PIN de administrador: solo ellos crean, editan y borran los trabajos predeterminados, programan las tareas recurrentes y exportan a Excel.
 3. Qué puede hacer:
-    - **+ Crear nuevo trabajo:** ubicación, tipología y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
+    - **+ Crear nuevo trabajo:** ubicación, tipología, urgencia y descripción. La fecha y la hora se ponen solas. Al pulsar **Guardar y avisar**, suena en los móviles de los técnicos con sesión iniciada.
+    - **Urgencia:** baja, media o alta. Al crear un trabajo sale marcada **Media** y se cambia con un toque. En la lista tiene su columna, y entre los pendientes salen primero los de urgencia alta (solo van delante los que un técnico dejó a medias). Los trabajos de antes de que existiera la urgencia salen sin ella: para ponérsela se abre el trabajo, se elige y se guarda, aunque ya esté completado.
+    - **Filtros:** arriba de la lista se elige el periodo, el técnico y la **urgencia**. Con «Sin clasificar» se ven los que aún no la tienen.
     - **Fotos:** al crear o corregir un trabajo se pueden añadir hasta 6 con **Añadir fotos** (en el PC también arrastrándolas o pegándolas con Ctrl+V; en el móvil, de la galería o con la cámara). En la lista sale 📷 con el número de fotos: al pulsarlo se ven en grande.
     - **Trabajos predeterminados:** arriba de la ventana de nuevo trabajo hay un buscador para elegir un trabajo que se repite (por ejemplo «Revisar aire acondicionado»). Rellena la descripción y la tipología; la ubicación se pone cada vez. La lista es la misma para todos los responsables. Solo el administrador ve **☆ Guardar como predeterminado**, que añade a la lista lo que ha escrito y avisa si ya existe uno igual o parecido, en español o en portugués (sin fijarse en tildes, mayúsculas ni sinónimos como «AC» = «ar condicionado»), y **Gestionar lista**, donde se editan, se borran, se juntan los repetidos y se cambian los sinónimos.
     - **Tareas recurrentes (solo el administrador):** el botón **🗓️ Tareas recurrentes**, al lado de **+ Crear nuevo trabajo**, sirve para programar trabajos que se repiten, como una ronda técnica en cada turno o la limpieza de la fosa los sábados. Se configuran una vez y el trabajo se crea solo y avisa a los técnicos.
         - **Frecuencia:** diaria, semanal (los días de la semana que se elijan), quincenal, mensual, trimestral, semestral o anual. En la quincenal, la trimestral, la semestral y la anual se pone la fecha de la primera vez y las demás se cuentan desde ella. Si el mes no tiene ese día, sale el último. Antes de guardar se ven las tres próximas fechas.
         - **Hora:** una vez por turno (sale al empezar cada turno elegido) o a una hora fija.
-        - Se puede partir de un trabajo predeterminado. En la lista se ve cuándo sale la próxima, y cada una se edita, se desactiva (para que no salga durante un tiempo) o se borra. Los trabajos que ya creó no cambian.
+        - Se puede partir de un trabajo predeterminado. La **urgencia** que se le ponga es la que llevan los trabajos que crea. En la lista se ve cuándo sale la próxima, y cada una se edita, se desactiva (para que no salga durante un tiempo) o se borra. Los trabajos que ya creó no cambian.
         - **Si nadie ha aceptado la anterior, no se crea otra:** se vuelve a avisar de la que está pendiente, en ese momento y después cada pocos minutos, y en la lista de tareas recurrentes sale una nota.
         - **Si un técnico la acepta o la deja en pausa y no la devuelve,** al cambiar el turno vuelve sola a la lista y se avisa a todos, si llevaba más de una hora sin tocarse. Las que están en progreso no se le quitan a nadie, y los trabajos normales no cambian.
         - Esos trabajos llevan la etiqueta **🗓️ Recurrente**. Por lo demás son como los otros.
@@ -87,8 +89,8 @@ PC servidor (Windows 10)  ◄── WiFi del hotel ──►  Móviles Android (
     - **Duración = tiempo trabajado sin contar las pausas.** En los trabajos en marcha va contando sola (⏱ en progreso, ⏸ en pausa) y debajo sale el tiempo que estuvo en pausa. Arriba a la derecha, **Tiempo trabajado** suma lo que se ve en la lista: eligiendo un técnico o un periodo se ve el total de ese técnico o de esos días.
     - **Observaciones de los técnicos:** salen debajo de la descripción, con sus fotos (📷). Si un técnico dejó el trabajo a medias, sale su nota con 🔁 y el trabajo va el primero de los pendientes.
     - Arriba ve **qué técnicos están recibiendo avisos en ese momento** (🟢 app con avisos, 🟡 solo navegador, ⚪ desconectado).
-    - Pulsando un trabajo puede **corregirlo**: cambiar el técnico, añadir un **compañero** (cuando lo hacen dos), cambiar el estado, el turno o las observaciones, o borrarlo.
-    - **Exportar a Excel (solo el administrador):** descarga en un archivo de Excel (`.xlsx`) los trabajos creados en el periodo elegido, uno por fila, con estas columnas: **Nº de parte** (el mismo que sale en la web), **Fecha y hora de creación**, Turno, Nombre del Técnico, Área / Ubicación, Descripción del Trabajo, **Fecha y hora de inicio**, **Fecha y hora de fin**, Estado, Tipología, Observaciones, **Duración (min)** sin pausas y **Pausas (min)**. Inicio y fin llevan también el día, para que se vea bien cuándo acaba un trabajo que dura varios días. Los que aún no han empezado o terminado salen con esa casilla vacía.
+    - Pulsando un trabajo puede **corregirlo**: cambiar el técnico, añadir un **compañero** (cuando lo hacen dos), cambiar la urgencia, el estado, el turno o las observaciones, o borrarlo.
+    - **Exportar a Excel (solo el administrador):** descarga en un archivo de Excel (`.xlsx`) los trabajos creados en el periodo elegido, uno por fila, con estas columnas: **Nº de parte** (el mismo que sale en la web), **Fecha y hora de creación**, Turno, Nombre del Técnico, Área / Ubicación, Descripción del Trabajo, **Fecha y hora de inicio**, **Fecha y hora de fin**, Estado, Tipología, Urgencia, Observaciones, **Duración (min)** sin pausas y **Pausas (min)**. Inicio y fin llevan también el día, para que se vea bien cuándo acaba un trabajo que dura varios días. Los que aún no han empezado o terminado salen con esa casilla vacía.
 
 Joaquín también puede abrir esa misma dirección desde su iPhone (dentro del WiFi del hotel) para ver y crear trabajos; lo único que no tendrá en el iPhone son los avisos con el móvil bloqueado.
 
@@ -124,6 +126,7 @@ Algunas marcas cierran las apps en segundo plano aunque se haya permitido la bat
 
 1. **Al empezar el turno:** abre la app y entra con tu nombre. Desde ese momento te llegan los avisos.
 2. **Llega un aviso** (suena y vibra aunque el móvil esté bloqueado) → púlsalo → se abre el trabajo.
+    En la lista y dentro del trabajo se ve la **urgencia** (▲ alta, ● media, ▼ baja); los de urgencia alta salen antes, su aviso pone **🔴 URGENTE** y se repite cada 5 minutos.
     Si lleva fotos (📷), tócalas para verlas a pantalla completa; con dos dedos se amplían.
 3. **✋ Aceptar este trabajo** → pasa a **Aprobado** y queda asignado a ti. A los demás se les quita el aviso y ya no pueden cogerlo.
     Si dos lo pulsan a la vez, solo uno se lo queda; al otro le sale «Este trabajo ya lo ha cogido…».
@@ -147,7 +150,7 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 
 - La app mantiene una conexión permanente con el servidor mientras el técnico tiene la sesión iniciada. Cuando Joaquín crea un trabajo, el servidor se lo envía al instante a todos los técnicos conectados.
 - **Solo funciona dentro del WiFi del hotel** (la red de clientes vale, con el jardín amurallado del apartado 2). La app habla siempre con el servidor por el WiFi, aunque el móvil no haya pasado el portal o se le haya caducado. Fuera, la notificación fija pone «Sin conexión… Reintentando» y en cuanto vuelves al WiFi se reconecta sola. Al reconectar te avisa de los trabajos pendientes que no habías visto y de los recordatorios que te perdiste mientras no había conexión.
-- Si un trabajo sigue **Pendiente a los 10 minutos**, se vuelve a avisar («Sigue pendiente: …»), y así cada 10 minutos hasta que alguien lo coja. Se cambia en `config.json` → `"recordatorioMinutos"` (0 = desactivado).
+- Si un trabajo sigue **Pendiente a los 10 minutos**, se vuelve a avisar («Sigue pendiente: …»), y así cada 10 minutos hasta que alguien lo coja. Los de **urgencia alta** avisan cada **5 minutos** y el aviso empieza por «🔴 URGENTE». Se cambia en `config.json` → `"recordatorioMinutos"` y `"recordatorioUrgenteMinutos"` (0 = desactivado).
 - Las **tareas recurrentes** las crea el servidor a su hora y avisan igual que un trabajo nuevo. Si el servidor estaba apagado a esa hora, salen en cuanto arranca, una sola vez por tarea.
 - Si el móvil se reinicia, la app vuelve a conectarse sola (no hace falta volver a entrar).
 - Si un técnico sale de la cobertura WiFi en una zona concreta del hotel (sótanos, cuartos de máquinas), recibirá el aviso en cuanto vuelva a tener WiFi.
@@ -182,7 +185,7 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 | El instalador dice que el puerto está ocupado | Cierra la ventana de prueba si sigue abierta. Si es otra aplicación, cambia `"puerto"` en `config.json`, vuelve a instalar y cambia la dirección en los móviles. |
 | Ha cambiado la IP del servidor | Pon una IP fija o una reserva DHCP en el router. Después cambia la dirección en cada móvil (pantalla de entrada → «cambiar»). |
 | «Código del hotel incorrecto» | El código está en `config.json` → `"codigoTecnicos"`. |
-| Olvidaron el PIN | Está en `config.json`: `"pinAdministrador"` es el de Joaquín y `"pinResponsable"` el de los demás. |
+| Olvidaron el PIN | Está en `config.json`: `"pinAdministrador"` es el de Joaquín y Dirección y `"pinResponsable"` el de los demás. |
 
 ---
 
@@ -191,6 +194,7 @@ Pantallas: **Trabajos** (pendientes, para coger) y **Mis trabajos** (los tuyos p
 - **Dos técnicos en el mismo trabajo:** el trabajo lo acepta uno (queda asignado a él) y Joaquín puede añadir un **compañero** desde su web. En el Excel exportado salen como `Nelson/Eusebio`, igual que ahora.
 - **Turno:** se calcula solo con la hora en que se acepta el trabajo (Mañana desde 07:00, Tarde desde 15:00, Noche desde 23:00). Si los horarios son otros, cámbialos en `config.json`.
 - **Tipología:** la elige Joaquín al crear el trabajo (opcional). He añadido **Albañilería** porque aparece en el Excel actual.
+- **Urgencia:** los trabajos nuevos empiezan en «Media» para que ninguno se quede sin clasificar.
 - **Observaciones:** son obligatorias al completar (o «Todo OK»); Joaquín también puede editarlas.
 - **Trabajos que pasan de un técnico a otro:** en el Excel salen todos los técnicos, y las notas de cada uno delante de las observaciones finales. Al elegir un técnico en la web, el tiempo trabajado suma solo su parte.
 - **Acceso de Joaquín con PIN,** para que un técnico no pueda crear ni borrar trabajos desde la web.

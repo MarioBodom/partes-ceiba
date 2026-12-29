@@ -170,6 +170,10 @@ const Comun = (() => {
   const chipAMedias = (t) => (aMedias(t) ? `<span class="chip-medias">🔁 ${T('Para continuar')}</span>` : '');
   /** Trabajo que ha creado solo una tarea recurrente */
   const chipRecurrente = (t) => (t.recurrente ? `<span class="chip-rec">🗓️ ${T('Recurrente')}</span>` : '');
+  /** Urgencia del trabajo. Con «larga», para donde no hay un título que diga qué es */
+  const ICONO_URG = { Baja: '▼', Media: '●', Alta: '▲' };
+  const textoUrgencia = (u) => `${ICONO_URG[u]} ${T(u)}`;
+  const chipUrgencia = (t, larga) => (t.urgencia ? `<span class="urg urg-${t.urgencia}">${larga ? `${ICONO_URG[t.urgencia]} ${T('Urgencia ' + t.urgencia.toLowerCase())}` : textoUrgencia(t.urgencia)}</span>` : '');
   const htmlRelevos = (t) => relevosDe(t).map((r) => `<div class="relevo"><b>🔁 ${T('{t} lo dejó a medias', { t: esc([r.tecnico, r.tecnico2].filter(Boolean).join(' + ')) })}</b>
     <small>${fechaHora(r.hora)}${r.seg ? ` · ${T('trabajó {m}', { m: textoMin(r.seg * 1000) })}` : ''}</small><p>${esc(textoObs(r.nota))}</p>${r.fotos ? miniaturas(r.fotos) : ''}</div>`).join('');
 
@@ -365,6 +369,6 @@ const Comun = (() => {
   }
 
   return { sesion, guardarSesion, api, tiempoReal, esc, fecha, hora, fechaHora, duracion, tiempos, textoMin, horaServidor, claseEstado, hoy, haceDias, toast,
-    TODO_OK, textoObs, relevosDe, tecnicosDe, aMedias, chipAMedias, chipRecurrente, htmlRelevos,
+    TODO_OK, textoObs, relevosDe, tecnicosDe, aMedias, chipAMedias, chipRecurrente, textoUrgencia, chipUrgencia, htmlRelevos,
     fotosDe, urlFoto, chipFotos, miniaturas, selectorFotos, verFotos, cerrarVisor, visorAbierto };
 })();

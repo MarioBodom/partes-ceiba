@@ -175,6 +175,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .estado-Completado { color: var(--completado); background: var(--completado-bg); }
 .chip { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--azul-claro); color: var(--azul); font-size: 12px; font-weight: 600; }
 
+/* Urgencia: cuanto más urgente, más se ve. Con forma además de color, para no confundirla con el estado */
+.urg { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--borde); color: var(--gris); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.urg-Media { background: var(--aprobado-bg); border-color: var(--aviso-borde); color: var(--aprobado); }
+.urg-Alta { background: var(--pendiente-solido); border-color: var(--pendiente-solido); color: #fff; font-weight: 700; }
+
 /* ---------- Login ---------- */
 .login {
   max-width: 380px;

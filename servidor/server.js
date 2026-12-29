@@ -60,6 +60,7 @@ function leerConfig() {
   c.tipologias = c.tipologias || ['Varios'];
   c.turnos = c.turnos || [];
   c.recordatorioMinutos = Number(c.recordatorioMinutos || 0);
+  c.recordatorioUrgenteMinutos = Number(c.recordatorioUrgenteMinutos ?? 5);  // los de urgencia alta
   c.pinResponsable = String(c.pinResponsable == null ? '' : c.pinResponsable);
   // Administradores: responsables que además controlan la lista de trabajos predeterminados, programan las tareas recurrentes y exportan a Excel.
   // Entran con su propio PIN (pinAdministrador). Si la lista está vacía, todos los responsables pueden.
@@ -144,6 +145,7 @@ db.exec(`
     fotos_obs      TEXT,                       -- fotos que añade el técnico en las observaciones
     relevos        TEXT,                       -- JSON: lo que dejó cada técnico que soltó el trabajo sin terminar (ver soltar)
     recurrente     INTEGER,                    -- id de la tarea recurrente que lo creó (si salió solo)
+    urgencia       TEXT,                       -- 'Alta' | 'Media' | 'Baja' (vacía en los de antes de que existiera)
     actualizado_en TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_trabajos_estado ON trabajos(estado);
@@ -179,6 +181,7 @@ db.exec(`
     ubicacion      TEXT NOT NULL,
     descripcion    TEXT NOT NULL,
     tipologia      TEXT,
+    urgencia       TEXT,                       -- la de los trabajos que crea
     programa       TEXT NOT NULL,              -- JSON: qué días y a qué hora
     activa         INTEGER NOT NULL DEFAULT 1,
     proxima        TEXT,                       -- cuándo sale la siguiente
@@ -205,6 +208,10 @@ db.exec(`
   if (!cols.has('fotos_obs')) db.exec('ALTER TABLE trabajos ADD COLUMN fotos_obs TEXT');
   if (!cols.has('relevos')) db.exec('ALTER TABLE trabajos ADD COLUMN relevos TEXT');
   if (!cols.has('recurrente')) db.exec('ALTER TABLE trabajos ADD COLUMN recurrente INTEGER');
+  // Los trabajos y tareas recurrentes de antes de la urgencia se quedan sin ella hasta que alguien se la ponga
+  if (!cols.has('urgencia')) db.exec('ALTER TABLE trabajos ADD COLUMN urgencia TEXT');
+  const colsR = new Set(db.prepare('PRAGMA table_info(recurrentes)').all().map((c) => c.name));
+  if (!colsR.has('urgencia')) db.exec('ALTER TABLE recurrentes ADD COLUMN urgencia TEXT');
   // Sesiones de antes del perfil de administrador: entran como responsable normal hasta volver a iniciar sesión
   const colsS = new Set(db.prepare('PRAGMA table_info(sesiones)').all().map((c) => c.name));
   if (!colsS.has('admin')) db.exec('ALTER TABLE sesiones ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
@@ -220,13 +227,16 @@ db.exec(`
 // Segundos de la pausa que se cierra ahora (0 si no estaba en pausa)
 const PAUSA_ABIERTA = 'CASE WHEN pausado_en IS NULL THEN 0 ELSE MAX(0, CAST(ROUND((julianday(?) - julianday(pausado_en)) * 86400) AS INTEGER)) END';
 
-// Un pendiente con «pausado_en» es un trabajo empezado que otro técnico soltó: va delante, el último soltado el primero
-const PRIORIDAD = "CASE WHEN estado = 'Pendiente' AND pausado_en IS NOT NULL THEN json_extract(relevos, '$[#-1].hora') END DESC, id DESC";
+const URGENCIAS = ['Baja', 'Media', 'Alta'];
+// Orden de los pendientes. Delante, los que otro técnico empezó y soltó (con «pausado_en»), el último soltado el primero.
+// Después por urgencia: los que no la tienen van con los de media.
+const PRIORIDAD = `CASE WHEN estado = 'Pendiente' AND pausado_en IS NOT NULL THEN json_extract(relevos, '$[#-1].hora') END DESC,
+  CASE WHEN estado = 'Pendiente' THEN CASE urgencia WHEN 'Alta' THEN 0 WHEN 'Baja' THEN 2 ELSE 1 END END, id DESC`;
 
 const q = {
   insertar: db.prepare(`INSERT INTO trabajos
-     (departamento, fecha, turno, ubicacion, descripcion, tipologia, estado, creado_por, creado_en, actualizado_en, fotos, recurrente)
-     VALUES (?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, ?, ?, ?)`),
+     (departamento, fecha, turno, ubicacion, descripcion, tipologia, estado, creado_por, creado_en, actualizado_en, fotos, recurrente, urgencia)
+     VALUES (?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, ?, ?, ?, ?)`),
   porId: db.prepare('SELECT * FROM trabajos WHERE id = ?'),
   borrar: db.prepare('DELETE FROM trabajos WHERE id = ?'),
   pendientes: db.prepare(`SELECT * FROM trabajos WHERE estado = 'Pendiente' ORDER BY ${PRIORIDAD}`),
@@ -304,7 +314,7 @@ function avisarIphones(trabajo, recordatorio) {
   const conRedLocal = new Set();
   for (const c of clientes) if (c.cliente === 'servicio') conRedLocal.add(c.token);
   const lista = iphonesConAvisos().filter((d) => !conRedLocal.has(d.sesion)).map((d) => d.apns);
-  apns.avisarTrabajo(lista, trabajo, recordatorio, (malo) => q.borrarIphone.run(malo)).catch((e) => log('APNs:', e.message));
+  apns.avisarTrabajo(lista, paraAviso(trabajo), recordatorio, (malo) => q.borrarIphone.run(malo)).catch((e) => log('APNs:', e.message));
 }
 
 const ESTADOS = ['Pendiente', 'Aprobado', 'En progreso', 'En pausa', 'Completado'];
@@ -375,8 +385,15 @@ const clientes = new Set();
 function enviar(ws, msg) {
   if (ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
+/** El trabajo tal como va en los avisos del móvil. La app hace el título con la ubicación («Nuevo trabajo: 315»), así que
+    en los de urgencia alta se marca ahí: no hace falta una APK nueva, y «urgente» se dice igual en portugués. */
+const paraAviso = (t) => (t.urgencia === 'Alta' ? { ...t, ubicacion: `🔴 URGENTE · ${t.ubicacion}` } : t);
+/** Al servicio de avisos de la app le llega con esa marca; a las pantallas, sin ella */
+function enviarA(c, msg) {
+  enviar(c.ws, c.cliente === 'servicio' && msg.trabajo ? { ...msg, trabajo: paraAviso(msg.trabajo) } : msg);
+}
 function difundir(msg, filtro = () => true) {
-  for (const c of clientes) if (filtro(c)) enviar(c.ws, msg);
+  for (const c of clientes) if (filtro(c)) enviarA(c, msg);
 }
 function tecnicosConectados() {
   const conAvisos = new Set(iphonesConAvisos().map((d) => d.nombre)); // iPhone con avisos de Apple
@@ -404,13 +421,13 @@ function eventoTrabajo(tipo, trabajo, salvo) {
   if (tipo === 'nuevo') avisarIphones(trabajo, false);
 }
 
-// Recordatorio: vuelve a avisar de los trabajos que siguen pendientes
+// Recordatorio: vuelve a avisar de los trabajos que siguen pendientes (los de urgencia alta, más a menudo)
 const ultimoAviso = new Map(); // id -> timestamp
 function revisarRecordatorios() {
-  const mins = config.recordatorioMinutos;
-  if (!mins || mins <= 0) return;
-  const limite = Date.now() - mins * 60000;
   for (const t of q.pendientes.all()) {
+    const mins = t.urgencia === 'Alta' ? config.recordatorioUrgenteMinutos : config.recordatorioMinutos;
+    if (!(mins > 0)) continue;
+    const limite = Date.now() - mins * 60000;
     const ultimo = ultimoAviso.get(t.id) || Date.parse(t.creado_en.replace(' ', 'T'));
     if (ultimo <= limite) recordar(t);
   }
@@ -430,7 +447,7 @@ function avisarLoPerdido(c) {
   if (!antes) return;
   for (const t of q.pendientes.all()) {
     if ((ultimoAviso.get(t.id) || 0) <= antes || Date.parse(t.creado_en.replace(' ', 'T')) > antes) continue;
-    enviar(c.ws, { tipo: 'recordatorio', trabajo: t });
+    enviarA(c, { tipo: 'recordatorio', trabajo: t });
     log(`Recordatorio enviado: trabajo #${t.id} sigue pendiente (a ${c.sesion.nombre}, al volver a conectarse)`);
   }
 }
@@ -443,10 +460,10 @@ function soltar(t, nota, ya = ahora()) {
   return q.soltar.run(ya, JSON.stringify(antes), ya, t.id, t.tecnico);
 }
 
-/** Crea un trabajo y avisa a los técnicos. d: { ubicacion, descripcion, tipologia, fotos, recurrente } */
+/** Crea un trabajo y avisa a los técnicos. d: { ubicacion, descripcion, tipologia, urgencia, fotos, recurrente } */
 function crearTrabajo(d, quien, ya = new Date()) {
   const r = q.insertar.run(config.departamento || 'Mantenimiento', fechaLocal(ya), turnoDe(ya), d.ubicacion, d.descripcion, d.tipologia || null,
-    quien, ahora(ya), ahora(ya), d.fotos || null, d.recurrente || null);
+    quien, ahora(ya), ahora(ya), d.fotos || null, d.recurrente || null, d.urgencia || null);
   const t = q.porId.get(r.lastInsertRowid);
   ultimoAviso.set(t.id, Date.now());
   log(`Nuevo trabajo #${t.id} (${t.ubicacion}) ${d.recurrente ? 'de una tarea recurrente' : `creado por ${quien}`}`);
@@ -459,9 +476,9 @@ const Recurrentes = require('./public/recurrentes.js');
 const qr = {
   todas: db.prepare('SELECT * FROM recurrentes ORDER BY activa DESC, proxima, id'),
   porId: db.prepare('SELECT * FROM recurrentes WHERE id = ?'),
-  insertar: db.prepare(`INSERT INTO recurrentes (ubicacion, descripcion, tipologia, programa, proxima, creado_por, creado_en, actualizado_en)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
-  actualizar: db.prepare('UPDATE recurrentes SET ubicacion = ?, descripcion = ?, tipologia = ?, programa = ?, proxima = ?, omitida = NULL, actualizado_en = ? WHERE id = ?'),
+  insertar: db.prepare(`INSERT INTO recurrentes (ubicacion, descripcion, tipologia, urgencia, programa, proxima, creado_por, creado_en, actualizado_en)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+  actualizar: db.prepare('UPDATE recurrentes SET ubicacion = ?, descripcion = ?, tipologia = ?, urgencia = ?, programa = ?, proxima = ?, omitida = NULL, actualizado_en = ? WHERE id = ?'),
   activar: db.prepare('UPDATE recurrentes SET activa = ?, proxima = ?, omitida = NULL, actualizado_en = ? WHERE id = ?'),
   borrar: db.prepare('DELETE FROM recurrentes WHERE id = ?'),
   vencidas: db.prepare('SELECT * FROM recurrentes WHERE activa = 1 AND proxima <= ? ORDER BY proxima, id'),
@@ -614,6 +631,7 @@ function exigirAdmin(sesion, mensaje = 'Solo el administrador puede crear o camb
 function texto(v, max = 2000) {
   return String(v == null ? '' : v).trim().slice(0, max);
 }
+const urgenciaDe = (v) => (URGENCIAS.includes(v) ? v : null);
 function servirEstatico(res, rel) {
   const destino = path.normalize(path.join(PUBLIC, rel));
   if (!destino.startsWith(PUBLIC)) {
@@ -660,6 +678,7 @@ const COLUMNAS_EXCEL = [
   { titulo: 'Fecha y hora de fin', ancho: 18, tipo: 'fecha' },
   { titulo: 'Estado', ancho: 13, tipo: 'texto' },
   { titulo: 'Tipología', ancho: 14, tipo: 'texto' },
+  { titulo: 'Urgencia', ancho: 10, tipo: 'texto' },
   { titulo: 'Observaciones', ancho: 42, tipo: 'texto' },
   { titulo: 'Duración (min)', ancho: 12, tipo: 'numero' },
   { titulo: 'Pausas (min)', ancho: 12, tipo: 'numero' },
@@ -677,7 +696,7 @@ function exportarExcel(desde, hasta) {
     const pausas = t.hora_inicio && tt.pausa ? Math.round(tt.pausa / 60) : '';
     // Las habitaciones (208) van como número, para que Excel las ordene bien
     const ubicacion = /^[1-9]\d{0,8}$/.test(t.ubicacion) ? Number(t.ubicacion) : t.ubicacion;
-    return [t.id, t.creado_en, t.turno, tecnicosDe(t).join('/'), ubicacion, t.descripcion, t.hora_inicio, t.hora_fin, t.estado, t.tipologia, obs, duracion, pausas];
+    return [t.id, t.creado_en, t.turno, tecnicosDe(t).join('/'), ubicacion, t.descripcion, t.hora_inicio, t.hora_fin, t.estado, t.tipologia, t.urgencia, obs, duracion, pausas];
   }));
 }
 
@@ -702,6 +721,7 @@ async function api(req, res, url) {
       administradores: config.administradores,
       maxFotos: Fotos.MAX_POR_TRABAJO,
       tipologias: config.tipologias,
+      urgencias: URGENCIAS,
       estados: ESTADOS,
       turnos: config.turnos.map((t) => t.nombre),
       horasTurnos: config.turnos,
@@ -802,6 +822,7 @@ async function api(req, res, url) {
     const hasta = url.searchParams.get('hasta');
     const estado = url.searchParams.get('estado');
     const tecnico = url.searchParams.get('tecnico');
+    const urgencia = url.searchParams.get('urgencia');
     const fechaCond = [];
     if (desde) { fechaCond.push('fecha >= ?'); args.push(desde); }
     if (hasta) { fechaCond.push('fecha <= ?'); args.push(hasta); }
@@ -811,6 +832,8 @@ async function api(req, res, url) {
       cond.push(`((${fechaCond.join(' AND ')})${abiertos})`);
     }
     if (estado) { cond.push('estado = ?'); args.push(estado); }
+    if (urgencia === 'ninguna') cond.push('urgencia IS NULL');
+    else if (urgencia) { cond.push('urgencia = ?'); args.push(urgencia); }
     if (tecnico) {  // también los que empezó y siguió otro
       cond.push("(tecnico = ? OR tecnico2 = ? OR EXISTS (SELECT 1 FROM json_each(COALESCE(relevos, '[]')) r WHERE ? IN (json_extract(r.value, '$.tecnico'), json_extract(r.value, '$.tecnico2'))))");
       args.push(tecnico, tecnico, tecnico);
@@ -846,7 +869,7 @@ async function api(req, res, url) {
     if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
     if (tipologia && !config.tipologias.includes(tipologia)) tipologia = 'Varios';
     const conFotos = listaFotos(b.fotos);
-    const t = crearTrabajo({ ubicacion, descripcion, tipologia, fotos: conFotos }, sesion.nombre);
+    const t = crearTrabajo({ ubicacion, descripcion, tipologia, urgencia: urgenciaDe(b.urgencia), fotos: conFotos }, sesion.nombre);
     if (b.predeterminado && qp.usar.run(t.creado_en, Number(b.predeterminado)).changes) avisarPredeterminados();
     return responder(res, 201, t);
   }
@@ -941,6 +964,7 @@ async function api(req, res, url) {
       if (b.ubicacion !== undefined) c.ubicacion = texto(b.ubicacion, 200) || actual.ubicacion;
       if (b.descripcion !== undefined) c.descripcion = texto(b.descripcion) || actual.descripcion;
       if (b.tipologia !== undefined) c.tipologia = config.tipologias.includes(b.tipologia) ? b.tipologia : null;
+      if (b.urgencia !== undefined) c.urgencia = urgenciaDe(b.urgencia);
       if (b.observaciones !== undefined) c.observaciones = texto(b.observaciones) || null;
       if (b.turno !== undefined) c.turno = texto(b.turno, 40) || null;
       if (b.fotos !== undefined) c.fotos = listaFotos(b.fotos);
@@ -977,9 +1001,9 @@ async function api(req, res, url) {
         }
         if (c.estado === 'Completado') { c.hora_inicio = c.hora_inicio || ya; cerrarPausa(); c.hora_fin = c.hora_fin || ya; }
       }
-      db.prepare(`UPDATE trabajos SET ubicacion=?, descripcion=?, tipologia=?, observaciones=?, turno=?, tecnico=?, tecnico2=?,
+      db.prepare(`UPDATE trabajos SET ubicacion=?, descripcion=?, tipologia=?, urgencia=?, observaciones=?, turno=?, tecnico=?, tecnico2=?,
           estado=?, aceptado_en=?, hora_inicio=?, hora_fin=?, pausado_en=?, pausa_seg=?, pausas=?, fotos=?, relevos=?, actualizado_en=? WHERE id=?`)
-        .run(c.ubicacion, c.descripcion, c.tipologia, c.observaciones, c.turno, c.tecnico, c.tecnico2, c.estado, c.aceptado_en,
+        .run(c.ubicacion, c.descripcion, c.tipologia, c.urgencia, c.observaciones, c.turno, c.tecnico, c.tecnico2, c.estado, c.aceptado_en,
           c.hora_inicio, c.hora_fin, c.pausado_en, c.pausa_seg, c.pausas, c.fotos, c.relevos, ya, id);
       const quitadas = fotosDe(actual).filter((f) => !fotosDe(c).includes(f));
       if (quitadas.length) borrarFotos(quitadas);
@@ -1066,7 +1090,7 @@ async function api(req, res, url) {
   if (ruta === '/api/recurrentes' && m === 'POST') {
     const d = datosRecurrente(await leerCuerpo(req));
     const ya = ahora();
-    const r = qr.insertar.run(d.ubicacion, d.descripcion, d.tipologia, JSON.stringify(d.programa), proximaDe(d.programa), sesion.nombre, ya, ya);
+    const r = qr.insertar.run(d.ubicacion, d.descripcion, d.tipologia, d.urgencia, JSON.stringify(d.programa), proximaDe(d.programa), sesion.nombre, ya, ya);
     log(`Tarea recurrente #${r.lastInsertRowid} (${d.ubicacion}) creada por ${sesion.nombre}`);
     avisarRecurrentes();
     return responder(res, 201, recurrente(qr.porId.get(r.lastInsertRowid)));
@@ -1079,7 +1103,7 @@ async function api(req, res, url) {
     if (!actual) throw new ErrorApi(404, 'Esa tarea recurrente ya no existe');
     if (!mR[2] && m === 'PUT') {
       const d = datosRecurrente(b);
-      qr.actualizar.run(d.ubicacion, d.descripcion, d.tipologia, JSON.stringify(d.programa), actual.activa ? proximaDe(d.programa) : null, ahora(), id);
+      qr.actualizar.run(d.ubicacion, d.descripcion, d.tipologia, d.urgencia, JSON.stringify(d.programa), actual.activa ? proximaDe(d.programa) : null, ahora(), id);
       log(`Tarea recurrente #${id} (${d.ubicacion}) editada por ${sesion.nombre}`);
       avisarRecurrentes();
       return responder(res, 200, recurrente(qr.porId.get(id)));
@@ -1108,7 +1132,7 @@ function datosRecurrente(b) {
   if (!descripcion) throw new ErrorApi(400, 'Falta la descripción');
   const { programa, error } = Recurrentes.revisar(b.programa, config.turnos);
   if (error) throw new ErrorApi(400, error);
-  return { ubicacion, descripcion, tipologia: config.tipologias.includes(b.tipologia) ? b.tipologia : null, programa };
+  return { ubicacion, descripcion, tipologia: config.tipologias.includes(b.tipologia) ? b.tipologia : null, urgencia: urgenciaDe(b.urgencia), programa };
 }
 
 // Valida nombre, tipología y descripción, y no deja guardar el mismo trabajo con otro nombre
@@ -1190,7 +1214,7 @@ servidor.on('upgrade', (req, socket, head) => {
     ws.on('error', () => {});
     if (c.cliente === 'servicio') log(`Avisos conectados: ${sesion.nombre}`);
     const hola = { tipo: 'hola', nombre: sesion.nombre, rol: sesion.rol, hora: ahora(), version: VERSION_WEB };
-    if (sesion.rol === 'tecnico') hola.pendientes = q.pendientes.all();
+    if (sesion.rol === 'tecnico') hola.pendientes = c.cliente === 'servicio' ? q.pendientes.all().map(paraAviso) : q.pendientes.all();
     if (sesion.rol === 'responsable') hola.conectados = tecnicosConectados();
     enviar(ws, hola);
     if (esMovil) avisarLoPerdido(c);
